@@ -9,7 +9,7 @@ jobs:
     env:
       BLOOD_CPU: x86-64
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Verify and unpack Blood 0.0.25
@@ -50,10 +50,15 @@ jobs:
         run: |
           $files = 'winprobe.exe', 'gallery.exe', 'wb-find.exe'
           New-Item -ItemType Directory -Path out | Out-Null
+          # Match the largest ICO image against the embedded PE resource.
+          $ico = [IO.File]::ReadAllBytes((Resolve-Path examples/gallery/WinBlood.ico).Path)
+          $image = [Convert]::ToHexString($ico, [BitConverter]::ToInt32($ico, 18), [BitConverter]::ToInt32($ico, 14))
           foreach ($file in $files) {
             if ((Get-Item $file).VersionInfo.ProductName -ne 'WinBlood') {
               throw "Missing WinBlood resources in $file"
             }
+            $binary = [IO.File]::ReadAllBytes((Resolve-Path $file).Path)
+            if (![Convert]::ToHexString($binary).Contains($image)) { throw "Missing icon in $file" }
             Copy-Item $file out
           }
           Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md out
@@ -61,9 +66,25 @@ jobs:
             "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
           } | Set-Content out/WinBlood-Checksums.txt -Encoding utf8
       - name: Upload tested developer tools
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: WinBlood-experimental-x64
           path: out/
           if-no-files-found: error
           retention-days: 14
+      - name: Download packaged tools
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: WinBlood-experimental-x64
+          path: verified
+      - name: Verify downloaded checksums
+        shell: pwsh
+        run: |
+          $expected = Get-Content out/WinBlood-Checksums.txt
+          if (Compare-Object $expected (Get-Content verified/WinBlood-Checksums.txt)) {
+            throw 'Checksum manifest changed during packaging'
+          }
+          foreach ($line in $expected) {
+            $digest, $file = $line -split '  ', 2
+            if ((Get-FileHash "verified/$file").Hash -ne $digest) { throw "Checksum mismatch for $file" }
+          }

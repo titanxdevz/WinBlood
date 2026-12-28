@@ -8,13 +8,17 @@ The project is in compatibility testing. There is no installer or portable deskt
 
 ## What runs today
 
-- **wb-find** searches names in one directory, including subdirectory names. It returns up to 20 matches in order of exact, prefix, substring, adjacent swap and subsequence matches. It runs locally and stores no history. Verified on Linux.
-- **winprobe** exercises a hidden Win32 window, native callback, COM, graphics factories, DPI, monitor lookup and process enumeration. Windows execution is pending.
+- **wb-find** searches names in one directory, including subdirectory names. It returns up to 20 matches in order of exact, prefix, substring, adjacent swap and subsequence matches. It runs locally and stores no history. Verified on Linux and in Windows CI.
+- **winprobe** exercises a hidden Win32 window, native callback, COM, graphics factories, DPI, monitor lookup and process enumeration. The [Windows x64 smoke test](https://github.com/titanxdevz/WinBlood/actions/runs/52264244889) passed on a hosted runner.
 - **gallery** uses Blood UI to exercise light and graphite surfaces, compact spacing, a switch, checkbox and reset button. Visual and accessibility checks are pending.
+
+## Experimental downloads
+
+Open a successful [Windows x64 run](https://github.com/titanxdevz/WinBlood/actions/workflows/windows.yml) and download **WinBlood-experimental-x64** under Artifacts. Sign in to GitHub to download. Archives expire after 14 days. Extract the ZIP and compare the executable hashes with WinBlood-Checksums.txt using PowerShell Get-FileHash. These unsigned developer builds include the probe, gallery and search tool.
 
 ## Build on Windows
 
-Use a standard development account, Git with LF checkout, PowerShell 7, LLVM with Clang 19 and lld-link, Visual Studio 2022 Build Tools with desktop C++ tools, and the Windows SDK. These are developer requirements. Open an x64 Native Tools prompt and start PowerShell there.
+Use a standard development account, Git with LF checkout, PowerShell 7, LLVM with Clang 19 and lld-link, Visual Studio Build Tools with desktop C++ tools, and the Windows SDK. These are developer requirements. Open an x64 Native Tools prompt and start PowerShell there.
 
 Download the [Blood 0.0.25 Windows archive](https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip). Verify its SHA-256 against `5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914`, extract it intact and add its bin directory to PATH. From the checkout root run
 

@@ -14,4 +14,4 @@ Use the installed `blood guide` topics for release-specific syntax. The separate
 | Tests | A test run may check only reachable code. Always run a full check and build each executable independently. |
 | Builds | The CLI exposes --release, --opt and --lto. Establish the baseline before varying optimization. Set BLOOD_CPU=x86-64 for older hardware. |
 
-Upstream tools/verify/windows-abi tests native deployment, callbacks and aggregate passing. Its README describes intended coverage. Rerun it on Windows before relying on those results for this compiler.
+Upstream tools/verify/windows-abi tests native deployment, callbacks and aggregate passing. Its README describes intended coverage. The WinBlood smoke test passed independently. Run the broader upstream harness before relying on its full ABI coverage.
