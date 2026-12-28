@@ -1,0 +1,63 @@
+namespace search
+
+@derive(Copy, Eq)
+pub enum Match { Exact, Prefix, Substring, Transposed, Subsequence, Miss }
+
+/// Both arguments are lowercased before the hot loop. Compare Unicode scalars
+/// for sparse matches so unrelated multibyte sequences cannot form a hit.
+pub fn classify(name: str, query: str) -> Match {
+    if query.is_empty() { return .Miss }
+    if name == query { return .Exact }
+    if name.starts_with(query) { return .Prefix }
+    if name.contains(query) { return .Substring }
+    if transposed(name, query) { return .Transposed }
+    let offset: u64 = 0
+    for c: u32 in name.chars() {
+        let wanted = std.text.decode_char(query, offset)
+        if wanted.c == std.text.Char(c) {
+            offset += wanted.len
+            if offset == query.len() { return .Subsequence }
+        }
+    }
+    .Miss
+}
+
+test "classification favors contiguous matches" {
+    assert classify("calc", "calc") == .Exact
+    assert classify("calculator", "calc") == .Prefix
+    assert classify("my calculator", "calc") == .Substring
+    assert classify("calculator", "cltr") == .Subsequence
+    assert classify("calculator", "ltrc") == .Miss
+    assert classify("", "") == .Miss
+}
+
+test "sparse matching respects scalar boundaries" {
+    assert classify("Ä 文 🦊".lower(), "ä🦊") == .Subsequence
+    assert classify("Ã©", "é") == .Miss
+}
+
+/// Accept one adjacent swap in a full name, without allocating candidate strings.
+priv fn transposed(name: str, query: str) -> bool {
+    if name.len() != query.len() { return false }
+    let i: u64 = 0
+    while i < name.len() {
+        let a = std.text.decode_char(name, i)
+        let b = std.text.decode_char(query, i)
+        if a.c != b.c {
+            let end = i + a.len + b.len
+            if end > name.len() { return false }
+            return std.text.decode_char(name, i + a.len).c == b.c &&
+                std.text.decode_char(query, i + b.len).c == a.c &&
+                name[end..] == query[end..]
+        }
+        i += a.len
+    }
+    false
+}
+
+test "a single transposition can cross scalar widths" {
+    assert classify("shell", "sehll") == .Transposed
+    assert classify("café", "caéf") == .Transposed
+    assert classify("abcd", "badc") == .Miss
+    assert classify("abc", "abx") == .Miss
+}

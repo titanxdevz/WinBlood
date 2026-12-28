@@ -1,0 +1,45 @@
+name: Windows x64
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify and unpack Blood 0.0.25
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP blood.zip
+          $sdk = Join-Path $env:RUNNER_TEMP blood
+          Invoke-WebRequest https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914') {
+            throw 'Unexpected Blood archive digest'
+          }
+          Expand-Archive $archive $sdk
+          Join-Path $sdk bin >> $env:GITHUB_PATH
+      - name: Check, test and compile in the x64 SDK environment
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          blood --version || exit /b 1
+          blood pkg fetch || exit /b 1
+          blood check --frozen || exit /b 1
+          blood lint || exit /b 1
+          blood test --frozen || exit /b 1
+          blood build winprobe.main --frozen -o winprobe.exe || exit /b 1
+          blood build gallery.main --frozen -o gallery.exe || exit /b 1
+          blood build find.main --frozen -o wb-find.exe || exit /b 1
+          git diff --exit-code -- package.lock || exit /b 1
+      - name: Exercise Win32 and directory search
+        shell: pwsh
+        run: |
+          .\winprobe.exe
+          if ($LASTEXITCODE -ne 0) { throw "Probe exit $LASTEXITCODE" }
+          $result = .\wb-find.exe packages srch
+          if ($LASTEXITCODE -ne 0 -or $result -ne 'search') { throw 'Directory query failed' }

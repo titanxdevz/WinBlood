@@ -1,0 +1,116 @@
+namespace winprobe
+
+@repr(C) struct WindowClass {
+    style: u32 = 0
+    proc: std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>
+    class_extra: i32 = 0
+    window_extra: i32 = 0
+    instance: u64
+    icon: u64 = 0
+    cursor: u64 = 0
+    background: u64 = 0
+    menu: u64 = 0
+    name: u64
+}
+
+@repr(C) @derive(Copy) struct Message {
+    window: u64 = 0
+    id: u32 = 0
+    wparam: u64 = 0
+    lparam: i64 = 0
+    time: u32 = 0
+    x: i32 = 0
+    y: i32 = 0
+    private_data: u32 = 0
+}
+
+test "Windows x64 ABI" {
+    assert std.mem.size_of<WindowClass>() == 72
+    assert std.mem.align_of<WindowClass>() == 8
+    assert std.mem.size_of<Message>() == 48
+    assert std.mem.align_of<Message>() == 8
+}
+
+extern service Native {
+    fn module(name: u64) -> u64 = "GetModuleHandleW";
+    fn last_error() -> u32 = "GetLastError";
+    fn copy(@ptr mut dest: [u16], @ptr src: [u16], count: i32) -> u64 = "lstrcpynW";
+    fn register_class(cls: WindowClass) -> u16 = "RegisterClassW";
+    fn unregister(name: u64, instance: u64) -> i32 = "UnregisterClassW";
+    fn create(ex: u32, name: u64, title: u64, style: u32, x: i32, y: i32, w: i32, h: i32,
+        parent: u64, menu: u64, instance: u64, param: u64) -> u64 = "CreateWindowExW";
+    fn destroy(hwnd: u64) -> i32 = "DestroyWindow";
+    fn default_proc(hwnd: u64, id: u32, wp: u64, lp: i64) -> i64 = "DefWindowProcW";
+    fn post(hwnd: u64, id: u32, wp: u64, lp: i64) -> i32 = "PostMessageW";
+    fn peek(mut msg: Message, hwnd: u64, low: u32, high: u32, flags: u32) -> i32 = "PeekMessageW";
+    fn dispatch(msg: Message) -> i64 = "DispatchMessageW";
+    fn dpi(hwnd: u64) -> u32 = "GetDpiForWindow";
+    fn monitor(hwnd: u64, flags: u32) -> u64 = "MonitorFromWindow";
+    fn init(reserved: u64, flags: u32) -> i32 = "CoInitializeEx";
+    fn uninit() = "CoUninitialize";
+    fn composition(@ptr mut enabled: [i32]) -> i32 = "DwmIsCompositionEnabled";
+    @c_symbol("winblood_proc")
+    fn callback() -> std.ffi.CFn<fn(u64, u32, u64, i64) -> i64>;
+}
+
+const WM_APP: u32 = 0x8000
+
+@c_fn("winblood_proc")
+pub fn window_proc(hwnd: u64, id: u32, wp: u64, lp: i64) -> i64 {
+    if id == WM_APP { return lp }
+    provide { Native } { Native.default_proc(hwnd, id, wp, lp) }
+}
+
+fn exercise(hwnd: u64) -> bool needs { Native } {
+    if Native.dpi(hwnd) == 0 || Native.monitor(hwnd, 2) == 0 { return false }
+    let msg = Message {}
+    let sentinel: i64 = 0x100000001
+    if Native.post(hwnd, WM_APP, 0, sentinel) == 0 { return false }
+    // Filter to our message and never block CI if posting or routing failed.
+    if Native.peek(mut msg, hwnd, WM_APP, WM_APP, 1) == 0 { return false }
+    msg.window == hwnd && msg.id == WM_APP && Native.dispatch(msg) == sentinel
+}
+
+fn probe() -> u8 needs { Native, SystemProbe, std.sys.Stdio } {
+    let hr = Native.init(0, 2)
+    if hr < 0 { std.sys.Stdio.eprintln("CoInitializeEx HRESULT ${hr}"); return 1 }
+    defer Native.uninit()
+    if !factories() { return 11 }
+    if !process_visible() { return 12 }
+    let enabled: [i32; 1] = [0]
+    let dwm = Native.composition(mut enabled)
+    if dwm < 0 { std.sys.Stdio.eprintln("DWM HRESULT ${dwm}"); return 2 }
+    let instance = Native.module(0)
+    if instance == 0 { return 3 }
+    let text = try { win.wide("WinBlood.Probe")? } catch { std.Malformed { .. } => return 4 }
+    let storage = Vec.filled<u16>(32, 0)
+    // Keep the destination alive until after class removal.
+    defer keep(storage)
+    let name = Native.copy(mut storage, text, 32)
+    if name == 0 { return 5 }
+    let cls = WindowClass { proc: Native.callback(), instance: instance, name: name }
+    if Native.register_class(cls) == 0 {
+        std.sys.Stdio.eprintln("RegisterClassW error ${Native.last_error()}")
+        return 6
+    }
+    let hwnd = Native.create(0, name, name, 0, 0, 0, 160, 100, 0, 0, instance, 0)
+    let status: u8 = 0
+    if hwnd == 0 {
+        std.sys.Stdio.eprintln("CreateWindowExW error ${Native.last_error()}")
+        status = 7
+    } else {
+        if !exercise(hwnd) { status = 8 }
+        if Native.destroy(hwnd) == 0 { status = 9 }
+    }
+    if Native.unregister(name, instance) == 0 { return 10 }
+    status
+}
+
+fn keep(_storage: Vec<u16>) {}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    match std.os.target() {
+        .Windows => provide { Native, SystemProbe } { probe() }
+        _ => { std.sys.Stdio.eprintln("Requires Windows x64"); 77u8 }
+    }
+}

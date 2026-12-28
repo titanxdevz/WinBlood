@@ -1,0 +1,6 @@
+Package {
+    name: "find"
+    entry: "find.main"
+    caps: [.Fs, .Stdio, .Env]
+    deps: [Dep { name: "search" }]
+}

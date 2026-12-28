@@ -1,0 +1,21 @@
+namespace find
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let root = std.sys.Env.arg(0).unwrap_or("")
+    let query = std.sys.Env.arg(1).unwrap_or("")
+    if root.is_empty() || query.trim().is_empty() || std.sys.Env.arg(2) is Option.Some(_) {
+        std.sys.Stdio.eprintln("Usage: wb-find DIRECTORY QUERY")
+        return 2
+    }
+    let catalog = search.Catalog.new()
+    let entries = try { std.sys.Fs.list(root)? } catch {
+        err => { std.sys.Stdio.eprintln("Directory enumeration failed: ${err}"); return 1 }
+    }
+    for entry in entries { search.Catalog.add(mut catalog, entry.name) }
+    let hits = catalog.lookup(query, 20)
+    for hit in hits {
+        std.sys.Stdio.write_out(catalog.name(hit.index))?
+        std.sys.Stdio.write_out("\n")?
+    }
+    0
+}

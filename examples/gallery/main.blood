@@ -1,0 +1,55 @@
+namespace gallery
+
+@derive(Copy, Eq) enum Msg { Theme, Density, Reset }
+@derive(Copy) struct State { light: bool = false, compact: bool = false }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let theme: ui.tokens.Theme = if s.light { .Light } else { .Dark }
+    let bg = if s.light { 0xF6F7F9u32 } else { 0x101113u32 }
+    let fg = if s.light { 0x17181Bu32 } else { 0xF2F3F5u32 }
+    let accent = if s.light { 0xAC2338u32 } else { 0xF05263u32 }
+    let gap = if s.compact { 8.0f32 } else { 16.0f32 }
+    let root = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(bg, 1.0)), pad: ui.Insets.all(24.0) })
+    let title = v.style(ui.Style {
+        font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD)
+        color: .Some(ui.Color.from_rgb(fg, 1.0))
+    })
+    let brand = v.style(ui.Style { color: .Some(ui.Color.from_rgb(accent, 1.0)) })
+    v.col("gallery", ui.Box { h: .Fill, gap: gap, style: root }) { mut v =>
+        v.text("brand", "WinBlood", brand)
+        v.text("heading", "Appearance", title)
+        ui.kit.divider_h(mut v, "line", theme)
+        ui.kit.switch(mut v, "light", "Light theme", s.light, .Theme, theme)
+        let check: ui.kit.CheckState = if s.compact { .Checked } else { .Unchecked }
+        ui.kit.checkbox(mut v, "compact", "Compact spacing", check, .Density, theme)
+        ui.kit.button(mut v, "reset", "Restore defaults", ui.kit.ButtonStyle {
+            disabled: !s.light && !s.compact
+        }, theme, .Reset)
+    }
+}
+
+fn change(mut s: State, msg: Msg) {
+    match msg {
+        .Theme => s.light = !s.light
+        .Density => s.compact = !s.compact
+        .Reset => s = State {}
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    change(mut s, msg)
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("WinBlood · Gallery", 420.0, 320.0, State {}, draw, on) }
+}
+
+test "changing appearance preserves density until reset" {
+    let state = State {}
+    change(mut state, .Density)
+    change(mut state, .Theme)
+    assert state.compact && state.light
+    change(mut state, .Reset)
+    assert !state.compact && !state.light
+}

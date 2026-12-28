@@ -1,0 +1,65 @@
+namespace winprobe
+
+@repr(C) @derive(Copy) struct Guid { first: u32, second: u16, third: u16, tail: [u8; 8] }
+
+extern service SystemProbe {
+    fn draw(kind: u32, iid: Guid, options: u64, @ptr mut result: [u64]) -> i32 = "D2D1CreateFactory";
+    fn write(kind: u32, iid: Guid, @ptr mut result: [u64]) -> i32 = "DWriteCreateFactory";
+    fn release(@ptr mut slot: [u64]) = "IUnknown_AtomicRelease";
+    fn processes(@ptr mut ids: [u32], bytes: u32, @ptr mut used: [u32]) -> i32 = "K32EnumProcesses";
+    fn current() -> u32 = "GetCurrentProcessId";
+}
+
+fn factories() -> bool needs { SystemProbe, std.sys.Stdio } {
+    let d2d = Guid {
+        first: 0x06152247, second: 0x6f50, third: 0x465a
+        tail: [0x92, 0x45, 0x11, 0x8b, 0xfd, 0x3b, 0x60, 0x07]
+    }
+    let write = Guid {
+        first: 0xb859ee5a, second: 0xd838, third: 0x4b5b
+        tail: [0xa2, 0xe8, 0x1a, 0xdc, 0x7d, 0x93, 0xdb, 0x48]
+    }
+    let slot: [u64; 1] = [0]
+    let hr = SystemProbe.draw(0, d2d, 0, mut slot)
+    if hr < 0 || slot[0] == 0 { std.sys.Stdio.eprintln("Direct2D HRESULT ${hr}"); return false }
+    SystemProbe.release(mut slot)
+    if slot[0] != 0 { return false }
+    let result = SystemProbe.write(0, write, mut slot)
+    if result < 0 || slot[0] == 0 { std.sys.Stdio.eprintln("DirectWrite HRESULT ${result}"); return false }
+    SystemProbe.release(mut slot)
+    slot[0] == 0
+}
+
+fn process_visible() -> bool needs { SystemProbe } {
+    let count: u32 = 256
+    let used: [u32; 1] = [0]
+    while count <= 65536 {
+        let ids = Vec.filled<u32>(count.to_u64(), 0)
+        if SystemProbe.processes(mut ids, count * 4, mut used) == 0 { return false }
+        if used[0] < count * 4 {
+            let pid = SystemProbe.current()
+            for id in ids[0..(used[0] / 4).to_u64()] { if id == pid { return true } }
+            return false
+        }
+        count *= 2
+    }
+    false
+}
+
+test "factory interface identifier layout" {
+    assert std.mem.size_of<Guid>() == 16
+    assert std.mem.align_of<Guid>() == 4
+}
+
+test "worker results synchronize before scope exit" {
+    provide { std.tasks.PoolTasks } {
+        let sum = std.sync.Mutex.new<u64>(0)
+        scope {
+            let left = fork { sum.with { mut n => n += 1 } }
+            let right = fork { sum.with { mut n => n += 2 } }
+            std.tasks.Task.join_ok(move left)
+            std.tasks.Task.join_ok(move right)
+        }
+        assert std.sync.Mutex.into_inner(move sum) == 3
+    }
+}

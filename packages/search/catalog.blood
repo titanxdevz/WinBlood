@@ -1,0 +1,49 @@
+namespace search
+
+struct Entry { label: str, key: str }
+pub struct Catalog { priv entries: Vec<Entry> = [] }
+pub fn Catalog.new() -> Catalog { Catalog {} }
+@derive(Copy) pub struct Hit { index: u64, tier: u8 }
+
+pub fn Catalog.add(mut catalog: Catalog, label: str) {
+    catalog.entries.push(Entry { label: label.clone(), key: label.lower() })
+}
+
+pub fn Catalog.name(catalog: Catalog, index: u64) -> view str {
+    catalog.entries[index].label
+}
+
+pub fn Catalog.lookup(catalog: Catalog, text: str, limit: u64) -> Vec<Hit> {
+    let query = text.trim().lower()
+    let hits = Vec.new<Hit>()
+    if query.is_empty() || limit == 0 { return move hits }
+    for i in 0..catalog.entries.len() {
+        let tier: u8 = match classify(catalog.entries[i].key, query) {
+            .Exact => 0
+            .Prefix => 1
+            .Substring => 2
+            .Transposed => 3
+            .Subsequence => 4
+            .Miss => continue
+        }
+        hits.insert_top_k(Hit { index: i, tier: tier }, limit, |a: Hit, b: Hit| -> bool {
+            let left = catalog.entries[a.index]
+            let right = catalog.entries[b.index]
+            a.tier.cmp(b.tier).then(left.key.len().cmp(right.key.len()))
+                .then(left.key.cmp(right.key)).then(left.label.cmp(right.label)) == .Less
+        })
+    }
+    move hits
+}
+
+test "top results replace weaker matches and preserve original display names" {
+    let catalog = Catalog {}
+    for label in ["Camera roll", "My Cal", "Calc", "CAL", "Cala"] { Catalog.add(mut catalog, label) }
+    let hits = catalog.lookup(" cal ", 3)
+    assert hits.len() == 3
+    assert catalog.name(hits[0].index) == "CAL"
+    assert catalog.name(hits[1].index) == "Cala"
+    assert catalog.name(hits[2].index) == "Calc"
+    assert catalog.lookup("cal", 0).is_empty()
+    assert catalog.lookup("  ", 3).is_empty()
+}

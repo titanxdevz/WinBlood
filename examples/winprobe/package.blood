@@ -1,0 +1,18 @@
+Package {
+    name: "winprobe"
+    entry: "winprobe.main"
+    deps: [Dep { name: "win" }]
+    caps: [.Stdio]
+    test_caps: [.Scheduler]
+    ffi: Ffi {
+        symbols: [
+            "GetModuleHandleW", "GetLastError", "lstrcpynW", "RegisterClassW",
+            "UnregisterClassW", "CreateWindowExW", "DestroyWindow", "DefWindowProcW",
+            "PostMessageW", "PeekMessageW", "DispatchMessageW", "winblood_proc",
+            "GetDpiForWindow", "MonitorFromWindow", "CoInitializeEx", "CoUninitialize",
+            "DwmIsCompositionEnabled", "D2D1CreateFactory", "DWriteCreateFactory",
+            "IUnknown_AtomicRelease", "K32EnumProcesses", "GetCurrentProcessId"
+        ]
+        windows: Link { libs: ["kernel32", "user32", "ole32", "dwmapi", "d2d1", "dwrite", "shlwapi"] }
+    }
+}
