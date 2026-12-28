@@ -1,5 +1,6 @@
 Package {
     name: "find"
+    windows: Windows { icon: "WinBlood.ico", product: "WinBlood" }
     entry: "find.main"
     caps: [.Fs, .Stdio, .Env]
     deps: [Dep { name: "search" }]

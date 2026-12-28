@@ -1,5 +1,6 @@
 Package {
     name: "gallery"
+    windows: Windows { icon: "WinBlood.ico", product: "WinBlood" }
     entry: "gallery.main"
     caps: []
     deps: [

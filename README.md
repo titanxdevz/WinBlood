@@ -1,6 +1,10 @@
-# WinBlood
+![WinBlood](assets/branding/banner.svg)
 
-Native Windows desktop utilities written in Blood. The project targets Windows 10 and 11 x64 and is in compatibility research. There is no installer, portable desktop release or verified Windows runtime yet.
+**WinBlood** is an experimental desktop environment for Windows 10 and 11 x64. Its native utilities are written in Blood. Search runs locally, without an account or saved query history.
+
+[Blood](https://blood-lang.org) · [Win32](https://github.com/topics/win32) · [Desktop environments](https://github.com/topics/desktop-environment) · [Fuzzy search](https://github.com/topics/fuzzy-search) · [Brand assets](assets/branding)
+
+The project is in compatibility testing. There is no installer or portable desktop release yet.
 
 ## What runs today
 

@@ -45,3 +45,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Probe exit $LASTEXITCODE" }
           $result = .\wb-find.exe packages srch
           if ($LASTEXITCODE -ne 0 -or $result -ne 'search') { throw 'Directory query failed' }
+      - name: Collect experimental Windows builds
+        shell: pwsh
+        run: |
+          $files = 'winprobe.exe', 'gallery.exe', 'wb-find.exe'
+          New-Item -ItemType Directory -Path out | Out-Null
+          foreach ($file in $files) {
+            if ((Get-Item $file).VersionInfo.ProductName -ne 'WinBlood') {
+              throw "Missing WinBlood resources in $file"
+            }
+            Copy-Item $file out
+          }
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md out
+          Get-FileHash $files -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content out/WinBlood-Checksums.txt -Encoding utf8
+      - name: Upload tested developer tools
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: WinBlood-experimental-x64
+          path: out/
+          if-no-files-found: error
+          retention-days: 14

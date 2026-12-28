@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360">
+  <title>WinBlood</title>
+  <defs>
+    <radialGradient id="light" cx="98%" cy="17%" r="52%">
+      <stop stop-color="#38060e"/><stop offset="1" stop-color="#080809"/>
+    </radialGradient>
+    <path id="o" fill-rule="evenodd" d="M0 31Q0 0 29 0T58 31V89Q58 120 29 120T0 89ZM24 27V93Q24 100 29 100T34 93V27Q34 20 29 20T24 27Z"/>
+  </defs>
+  <rect width="1280" height="360" fill="url(#light)"/>
+  <g transform="translate(296 90) scale(1.4)">
+  <path fill="#f30626" d="M62 72H22C26 55 45 30 60 6Q64 -1 68 6C83 30 102 55 106 72H66V12H62ZM21 76H62V125A43 43 0 0 1 21 76ZM66 76H107A43 43 0 0 1 66 125Z"/>
+  </g>
+  <g fill="#faf8f0" transform="translate(466 120)">
+    <path d="M0 0H25L30 68L38 0H58L66 68L71 0H96L82 120H55L48 65L41 120H14Z"/>
+    <path d="M101 0H126V120H101ZM134 0H157L173 58V0H195V120H172L156 64V120H134Z"/>
+    <path fill-rule="evenodd" transform="translate(203)" d="M0 0H31Q57 0 57 26V40Q57 53 47 57Q60 61 60 78V92Q60 120 33 120H0ZM24 20V48H28Q34 48 34 41V27Q34 20 28 20ZM24 68V100H29Q36 100 36 92V76Q36 68 29 68Z"/>
+    <path d="M270 0H295V98H319V120H270Z"/>
+    <use href="#o" x="324"/><use href="#o" x="389"/>
+    <path fill-rule="evenodd" transform="translate(455)" d="M0 0H30Q60 0 60 32V88Q60 120 30 120H0ZM24 20V100H28Q35 100 35 91V29Q35 20 28 20Z"/>
+  </g>
+</svg>

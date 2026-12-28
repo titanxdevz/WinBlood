@@ -1,5 +1,6 @@
 Package {
     name: "winprobe"
+    windows: Windows { icon: "WinBlood.ico", product: "WinBlood" }
     entry: "winprobe.main"
     deps: [Dep { name: "win" }]
     caps: [.Stdio]
