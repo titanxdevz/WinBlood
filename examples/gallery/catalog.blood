@@ -35,6 +35,8 @@ pub fn AppCatalog.build() -> AppCatalog {
     let catalog = search.Catalog.new()
     let meta = Vec.new<CatalogMeta>()
 
+    add_entry(mut catalog, mut meta, "Onboarding", "First Run", "4-step guided WinBlood setup and render check", .Onboarding)
+    add_entry(mut catalog, mut meta, "Desktop Sandbox", "Desktop Shell", "Live interactive desktop with Start, Quick Settings & Island", .Sandbox)
     add_entry(mut catalog, mut meta, "Overview", "Control Center", "System status, probes and quick cards", .Overview)
     add_entry(mut catalog, mut meta, "Launcher", "Search", "Instant local search powered by packages/search", .Launcher)
     add_entry(mut catalog, mut meta, "Setup & Presets", "Onboarding", "AppsOnly, Balanced, Ltsc presets and dry-run", .Setup)

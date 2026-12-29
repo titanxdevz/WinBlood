@@ -24,6 +24,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             draw_sidebar(s, p, theme, mut v)
             v.scroll("main_scroll", ui.Box { w: .Fill, h: .Fill, gap: gap, style: content_st }) { mut v =>
                 match s.page {
+                    .Onboarding => draw_onboarding(s, p, theme, mut v)
+                    .Sandbox => draw_sandbox(s, p, theme, mut v)
                     .Overview => draw_overview(s, p, theme, mut v)
                     .Launcher => draw_launcher(s, p, theme, mut v)
                     .Setup => draw_setup(s, p, theme, mut v)
@@ -46,7 +48,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("WinBlood · Control Center", 980.0, 660.0, State.new(), draw, on) }
+    provide { ui.WindowHost } { ui.run("WinBlood · Desktop & Onboarding", 1040.0, 700.0, State.new(), draw, on) }
 }
 
 test "changing appearance preserves density until reset" {
@@ -89,4 +91,24 @@ test "setup presets and bar dock state transitions" {
     change(mut state, .SetBarEdge(.Top))
     change(mut state, .SetAutoHide(.Always))
     assert state.bar_edge == .Top && state.auto_hide == .Always
+}
+
+test "onboarding steps and desktop sandbox flyouts toggle cleanly" {
+    let state = State.new()
+    assert state.onboard_step == 0
+    change(mut state, .OnboardNext)
+    change(mut state, .OnboardNext)
+    assert state.onboard_step == 2
+    change(mut state, .OnboardPrev)
+    assert state.onboard_step == 1
+    change(mut state, .ToggleRenderMode)
+    assert state.render_mode_warp
+    change(mut state, .SetFlyout(.Start))
+    assert state.flyout == .Start
+    change(mut state, .SetFlyout(.Start))
+    assert state.flyout == .None
+    change(mut state, .ToggleIslandExpand)
+    assert state.island_expanded
+    change(mut state, .VolumeUp)
+    assert state.volume == 82
 }
