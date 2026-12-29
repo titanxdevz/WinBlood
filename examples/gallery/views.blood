@@ -358,7 +358,7 @@ priv fn draw_sandbox_window(
             v.text("${key}_t", title, text_style(mut v, p.text, 14.0))
             v.row("${key}_r", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
                 ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
-                ui.kit.button(mut v, "${key}_x", "×", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, move close_msg)
+                ui.kit.button(mut v, "${key}_x", "×", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, close_msg.clone())
             }
         }
         ui.kit.divider_h(mut v, "${key}_div", theme)
