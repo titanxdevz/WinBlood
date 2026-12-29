@@ -73,7 +73,7 @@ pub fn truncate_label(text: str, max_bytes: u64) -> str {
     if end == 0 {
         return text.clone()
     }
-    text[0..end].clone() + "..."
+    "${text[0..end]}..."
 }
 
 pub fn filter_taskbar_windows(all: Vec<win32_shell.WindowInfo>) -> Vec<win32_shell.WindowInfo> {
@@ -132,7 +132,7 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool {
                 let _ = win32_shell.reserve_bar(s.hwnd, edge_to_abe(s.cfg.bar_edge), h)
                 s.bar_reserved = true
             }
-            s.windows = filter_taskbar_windows(move all)
+            s.windows = filter_taskbar_windows(all)
             false
         }
         .ToggleFlyout(target) => {

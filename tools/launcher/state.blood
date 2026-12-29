@@ -186,7 +186,7 @@ pub fn State.with_parts(cfg: theme.Config, catalog: app_catalog.AppCatalog) -> S
 pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
     let cfg = theme.load_config()
     let cat = app_catalog.AppCatalog.build()
-    State.with_parts(cfg, move cat)
+    State.with_parts(cfg, cat)
 }
 
 fn execute_item(item: ResultItem) -> bool {

@@ -91,7 +91,7 @@ fn two_digits(n: u16) -> str {
 }
 
 pub fn format_clock(st: SystemTime) -> str {
-    two_digits(st.hour) + ":" + two_digits(st.minute)
+    "${two_digits(st.hour)}:${two_digits(st.minute)}"
 }
 
 pub fn local_clock_str() -> str {

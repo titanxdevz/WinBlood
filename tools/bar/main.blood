@@ -213,7 +213,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     let reschedule = is_tick_msg(msg)
     let should_quit = apply_change(mut s, move msg)
     if reschedule && !should_quit {
-        cmds.after(std.time.Duration.from_millis(1000), .Tick)
+        cmds.after(std.time.millis(1000), .Tick)
     }
     if should_quit {
         cmds.quit()
@@ -241,7 +241,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
         let _ = sh.set_panel_origin(0.0, oy)
         let scene = ui.Scene.new<Msg>(bar_w, bar_h)
         ui.dispatch_with(mut scene, mut state, .Tick, draw, on)
-        sh.run_with(mut scene, move state, 16u64, draw, on)
+        sh.run_with(mut scene, mut state, 16u64, draw, on)
 
         let remaining = win32_shell.list_visible_windows()
         for w in remaining {

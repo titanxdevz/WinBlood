@@ -43,13 +43,13 @@ fn parse_i32(raw: str) -> Option<i32> {
 }
 
 pub fn serialize_config(cfg: Config) -> str {
-    "style=" + style_key(cfg.style) + "\n" +
-    "bar_edge=" + edge_key(cfg.bar_edge) + "\n" +
-    "corner_mode=" + corner_key(cfg.corner_mode) + "\n" +
-    "light_override=" + bool_str(cfg.light_override) + "\n" +
-    "compact=" + bool_str(cfg.compact) + "\n" +
-    "show_island=" + bool_str(cfg.show_island) + "\n" +
-    "bar_height=${cfg.bar_height}\n"
+    let s = style_key(cfg.style)
+    let e = edge_key(cfg.bar_edge)
+    let c = corner_key(cfg.corner_mode)
+    let l = bool_str(cfg.light_override)
+    let cmp = bool_str(cfg.compact)
+    let isl = bool_str(cfg.show_island)
+    "style=${s}\nbar_edge=${e}\ncorner_mode=${c}\nlight_override=${l}\ncompact=${cmp}\nshow_island=${isl}\nbar_height=${cfg.bar_height}\n"
 }
 
 pub fn parse_config(text: str) -> Config {
@@ -102,14 +102,14 @@ pub fn parse_config(text: str) -> Config {
 
 pub fn config_dir() -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var("LOCALAPPDATA") {
-        .Some(dir) => if dir.is_empty() { .None } else { .Some(dir + "\\WinBlood") }
+        .Some(dir) => if dir.is_empty() { .None } else { .Some("${dir}\\WinBlood") }
         .None => .None
     }
 }
 
 pub fn config_path() -> Option<str> needs { std.sys.Env } {
     match config_dir() {
-        .Some(dir) => .Some(dir + "\\settings.txt")
+        .Some(dir) => .Some("${dir}\\settings.txt")
         .None => .None
     }
 }

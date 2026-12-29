@@ -99,7 +99,7 @@ fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth
     for item in items {
         let name = item.name
         if name == "." || name == ".." { continue }
-        let full = dir + "\\" + name
+        let full = "${dir}\\${name}"
         if is_launchable_name(name) {
             let label = display_name_from_filename(name)
             AppCatalog.add(mut cat, AppEntry {
@@ -119,17 +119,17 @@ pub fn AppCatalog.build() -> AppCatalog needs { std.sys.Fs, std.sys.Env } {
     let cat = AppCatalog.with_builtins()
     if std.sys.Env.var("APPDATA") is .Some(appdata) {
         if !appdata.is_empty() {
-            scan_dir(mut cat, appdata + "\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
+            scan_dir(mut cat, "${appdata}\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
         }
     }
     if std.sys.Env.var("ProgramData") is .Some(progdata) {
         if !progdata.is_empty() {
-            scan_dir(mut cat, progdata + "\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
+            scan_dir(mut cat, "${progdata}\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
         }
     }
     if std.sys.Env.var("USERPROFILE") is .Some(profile) {
         if !profile.is_empty() {
-            scan_dir(mut cat, profile + "\\Desktop", "Desktop", .Desktop, 0)
+            scan_dir(mut cat, "${profile}\\Desktop", "Desktop", .Desktop, 0)
         }
     }
     move cat

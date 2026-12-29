@@ -169,7 +169,7 @@ pub fn eval_calc(raw: str) -> Option<CalcResult> {
     if expr.is_empty() { return .None }
     if !forced && !has_math_operator(expr) { return .None }
 
-    let p = Parser { src: expr, pos: 0, ok: true }
+    let p = Parser { src: expr.clone(), pos: 0, ok: true }
     let val = parse_expr(mut p)
     skip_ws(mut p)
     if !p.ok || p.pos != expr.len() {
