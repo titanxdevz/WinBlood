@@ -91,9 +91,13 @@ $($fileEntries -join "`r`n")
 "@
     Set-Content -Path $sedPath -Value $sed -Encoding ascii
 
-    & "$env:SystemRoot\System32\iexpress.exe" /N $sedPath | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $resolvedOut)) {
-        throw "iexpress.exe failed with exit code $LASTEXITCODE"
+    $proc = Start-Process -FilePath "$env:SystemRoot\System32\iexpress.exe" -ArgumentList "/N /Q `"$sedPath`"" -PassThru -NoNewWindow
+    if (-not $proc.WaitForExit(30000)) {
+        $proc.Kill()
+        throw 'iexpress.exe timed out after 30s'
+    }
+    if ($proc.ExitCode -ne 0 -or -not (Test-Path $resolvedOut)) {
+        throw "iexpress.exe failed with exit code $($proc.ExitCode)"
     }
 
     Write-Host "Built setup executable: $resolvedOut"
