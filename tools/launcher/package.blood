@@ -6,8 +6,8 @@ Package {
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
-        Dep { name: "theme", allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-        Dep { name: "win32_shell", allow_ffi: true }
+        Dep { name: "theme" }
+        Dep { name: "win32_shell" }
         Dep { name: "app_catalog" }
         Dep { name: "search" }
     ]
