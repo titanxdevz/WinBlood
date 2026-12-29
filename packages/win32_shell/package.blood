@@ -1,6 +1,5 @@
 Package {
     name: "win32_shell"
-    caps: [.Ffi, .Unsafe]
     deps: [Dep { name: "win" }]
     ffi: Ffi {
         symbols: [
