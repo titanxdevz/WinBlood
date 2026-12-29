@@ -42,7 +42,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi } {
     let persist = should_persist_config(msg)
     change(mut s, move msg)
     if persist {
@@ -59,17 +59,28 @@ pub fn main() -> u8 {
         let cat = app_catalog.AppCatalog.build()
         State.from_host(cfg, move cat)
     }
-    provide { ui.WindowHost } { ui.run("WinBlood · Desktop & Onboarding", 1040.0, 700.0, move initial, draw, on) }
+    provide { ui.WindowHost, win32_shell.ShellApi } {
+        ui.run(
+            "WinBlood · Desktop & Onboarding",
+            1040.0,
+            700.0,
+            move initial,
+            draw,
+            |mut s, move msg, move cmds| -> ui.Cmds<Msg> { on(mut s, move msg, move cmds) }
+        )
+    }
 }
 
 test "changing appearance preserves density until reset" {
-    let state = State.new()
-    change(mut state, .Density)
-    change(mut state, .Theme)
-    assert state.compact && state.light
-    change(mut state, .Reset)
-    assert !state.compact && !state.light
-    assert is_appearance_default(state)
+    provide { win32_shell.ShellApi } {
+        let state = State.new()
+        change(mut state, .Density)
+        change(mut state, .Theme)
+        assert state.compact && state.light
+        change(mut state, .Reset)
+        assert !state.compact && !state.light
+        assert is_appearance_default(state)
+    }
 }
 
 test "style presets and corner overrides resolve distinct palettes" {
@@ -92,34 +103,38 @@ test "search catalog integration returns ranked local matches" {
 }
 
 test "setup presets and bar dock state transitions" {
-    let state = State.new()
-    change(mut state, .SetPreset(.AppsOnly))
-    assert state.setup_preset == .AppsOnly
-    change(mut state, .ToggleDryRun)
-    assert state.dry_run_applied
-    change(mut state, .SetPreset(.Ltsc))
-    assert !state.dry_run_applied
-    change(mut state, .SetBarEdge(.Top))
-    change(mut state, .SetAutoHide(.Always))
-    assert state.bar_edge == .Top && state.auto_hide == .Always
+    provide { win32_shell.ShellApi } {
+        let state = State.new()
+        change(mut state, .SetPreset(.AppsOnly))
+        assert state.setup_preset == .AppsOnly
+        change(mut state, .ToggleDryRun)
+        assert state.dry_run_applied
+        change(mut state, .SetPreset(.Ltsc))
+        assert !state.dry_run_applied
+        change(mut state, .SetBarEdge(.Top))
+        change(mut state, .SetAutoHide(.Always))
+        assert state.bar_edge == .Top && state.auto_hide == .Always
+    }
 }
 
 test "onboarding steps and desktop sandbox flyouts toggle cleanly" {
-    let state = State.new()
-    assert state.onboard_step == 0
-    change(mut state, .OnboardNext)
-    change(mut state, .OnboardNext)
-    assert state.onboard_step == 2
-    change(mut state, .OnboardPrev)
-    assert state.onboard_step == 1
-    change(mut state, .ToggleRenderMode)
-    assert state.render_mode_warp
-    change(mut state, .SetFlyout(.Start))
-    assert state.flyout == .Start
-    change(mut state, .SetFlyout(.Start))
-    assert state.flyout == .None
-    change(mut state, .ToggleIslandExpand)
-    assert state.island_expanded
-    change(mut state, .VolumeUp)
-    assert state.volume == 82
+    provide { win32_shell.ShellApi } {
+        let state = State.new()
+        assert state.onboard_step == 0
+        change(mut state, .OnboardNext)
+        change(mut state, .OnboardNext)
+        assert state.onboard_step == 2
+        change(mut state, .OnboardPrev)
+        assert state.onboard_step == 1
+        change(mut state, .ToggleRenderMode)
+        assert state.render_mode_warp
+        change(mut state, .SetFlyout(.Start))
+        assert state.flyout == .Start
+        change(mut state, .SetFlyout(.Start))
+        assert state.flyout == .None
+        change(mut state, .ToggleIslandExpand)
+        assert state.island_expanded
+        change(mut state, .VolumeUp)
+        assert state.volume == 82
+    }
 }

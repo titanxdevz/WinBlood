@@ -189,17 +189,15 @@ pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
     State.with_parts(cfg, move cat)
 }
 
-fn execute_item(item: ResultItem) -> bool {
+fn execute_item(item: ResultItem) -> bool needs { win32_shell.ShellApi } {
     if item.target == "__exit__" {
         return true
     }
-    provide { win32_shell.ShellApi } {
-        let _ = win32_shell.launch(item.target, item.args)
-    }
+    let _ = win32_shell.launch(item.target, item.args)
     true
 }
 
-pub fn change(mut s: State, move msg: Msg) -> bool {
+pub fn change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi } {
     match msg {
         .QueryChanged(text) => {
             s.query = move text
@@ -251,28 +249,30 @@ pub fn change(mut s: State, move msg: Msg) -> bool {
 }
 
 test "launcher resolves calculator, quick commands, and app_catalog matches" {
-    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
-    assert !s.results.is_empty()
+    provide { win32_shell.ShellApi } {
+        let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+        assert !s.results.is_empty()
 
-    let quit1 = change(mut s, .QueryChanged("= 6 * 7"))
-    assert !quit1
-    assert !s.results.is_empty()
-    assert s.results[0].kind == .Calc
-    assert s.results[0].title == "= 42"
+        let quit1 = change(mut s, .QueryChanged("= 6 * 7"))
+        assert !quit1
+        assert !s.results.is_empty()
+        assert s.results[0].kind == .Calc
+        assert s.results[0].title == "= 42"
 
-    let quit2 = change(mut s, .QueryChanged("bar"))
-    assert !quit2
-    assert !s.results.is_empty()
-    assert s.results[0].kind == .Command
-    assert s.results[0].target == "wb-bar.exe"
+        let quit2 = change(mut s, .QueryChanged("bar"))
+        assert !quit2
+        assert !s.results.is_empty()
+        assert s.results[0].kind == .Command
+        assert s.results[0].target == "wb-bar.exe"
 
-    let quit3 = change(mut s, .QueryChanged("notepad"))
-    assert !quit3
-    assert !s.results.is_empty()
-    assert s.results[0].kind == .App
-    assert s.results[0].target == "notepad.exe"
+        let quit3 = change(mut s, .QueryChanged("notepad"))
+        assert !quit3
+        assert !s.results.is_empty()
+        assert s.results[0].kind == .App
+        assert s.results[0].target == "notepad.exe"
 
-    let quit4 = change(mut s, .QueryChanged("exit"))
-    assert !quit4
-    assert change(mut s, .ActivateSelected)
+        let quit4 = change(mut s, .QueryChanged("exit"))
+        assert !quit4
+        assert change(mut s, .ActivateSelected)
+    }
 }

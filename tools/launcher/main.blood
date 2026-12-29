@@ -126,7 +126,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi } {
     let should_quit = change(mut s, move msg)
     if should_quit {
         cmds.quit()
@@ -145,7 +145,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
     let ox: f32 = if scr.width > 680 { ((scr.width - 680) / 2).to_f32() } else { 40.0 }
     let oy: f32 = if scr.height > 440 { ((scr.height - 440) / 2).to_f32() } else { 40.0 }
 
-    provide { ui.WindowHost } {
+    provide { ui.WindowHost, win32_shell.ShellApi } {
         let sh = ui.Window.open(panel_w, panel_h, "WinBlood · Launcher", ui_th, ui.SurfaceMode.FloatingPanel {
             focus: ui.PanelFocus.Activating
         })
@@ -153,7 +153,9 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
         defer sh.close()
         let _ = sh.set_panel_origin(ox, oy)
         let scene = ui.Scene.new<Msg>(panel_w, panel_h)
-        sh.run_with(mut scene, mut state, 16u64, draw, on)
+        sh.run_with(mut scene, mut state, 16u64, draw, |mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>| -> ui.Cmds<Msg> {
+            on(mut s, move msg, move cmds)
+        })
     }
     0u8
 }

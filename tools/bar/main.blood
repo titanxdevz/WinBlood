@@ -209,7 +209,7 @@ fn is_tick_msg(msg: Msg) -> bool {
     }
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi } {
     let reschedule = is_tick_msg(msg)
     let should_quit = apply_change(mut s, move msg)
     if reschedule && !should_quit {
@@ -222,11 +222,11 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
-    let state = State.new()
-    let p = theme.palette_for_config(state.cfg)
-    let ui_th = theme.ui_theme(p)
-
     provide { ui.WindowHost, win32_shell.ShellApi } {
+        let state = State.new()
+        let p = theme.palette_for_config(state.cfg)
+        let ui_th = theme.ui_theme(p)
+
         let scr = win32_shell.screen_size()
         let bar_h_i32 = clamped_bar_height(state.cfg)
         let bar_w: f32 = scr.width.to_f32()
@@ -240,8 +240,20 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
         defer sh.close()
         let _ = sh.set_panel_origin(0.0, oy)
         let scene = ui.Scene.new<Msg>(bar_w, bar_h)
-        ui.dispatch_with(mut scene, mut state, .Tick, draw, on)
-        sh.run_with(mut scene, mut state, 16u64, draw, on)
+        ui.dispatch_with(
+            mut scene,
+            mut state,
+            .Tick,
+            draw,
+            |mut s, move msg, move cmds| -> ui.Cmds<Msg> { on(mut s, move msg, move cmds) }
+        )
+        sh.run_with(
+            mut scene,
+            mut state,
+            16u64,
+            draw,
+            |mut s, move msg, move cmds| -> ui.Cmds<Msg> { on(mut s, move msg, move cmds) }
+        )
 
         let remaining = win32_shell.list_visible_windows()
         for w in remaining {

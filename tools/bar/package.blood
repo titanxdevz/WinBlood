@@ -9,5 +9,4 @@ Package {
         Dep { name: "win32_shell", allow_ffi: true }
         Dep { name: "app_catalog", caps: [.Fs, .Env] }
     ]
-    ffi: Ffi {}
 }

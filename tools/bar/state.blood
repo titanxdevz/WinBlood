@@ -97,28 +97,25 @@ pub fn query_start_hits(cat: app_catalog.AppCatalog, query: str) -> Vec<app_cata
     cat.query(eff, 5)
 }
 
-pub fn State.with_parts(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State {
+pub fn State.with_parts(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State needs { win32_shell.ShellApi } {
     let hits = query_start_hits(cat, "")
-    provide { win32_shell.ShellApi } {
-        State {
-            cfg: cfg
-            clock: win32_shell.local_clock_str()
-            windows: filter_taskbar_windows(win32_shell.list_visible_windows())
-            catalog: move cat
-            hits: move hits
-        }
+    State {
+        cfg: cfg
+        clock: win32_shell.local_clock_str()
+        windows: filter_taskbar_windows(win32_shell.list_visible_windows())
+        catalog: move cat
+        hits: move hits
     }
 }
 
-pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
+pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env, win32_shell.ShellApi } {
     let cfg = theme.load_config()
     let cat = app_catalog.AppCatalog.build()
     State.with_parts(cfg, move cat)
 }
 
-pub fn apply_change(mut s: State, move msg: Msg) -> bool {
-    provide { win32_shell.ShellApi } {
-        match move msg {
+pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi } {
+    match move msg {
         .Tick => {
             s.clock = win32_shell.local_clock_str()
             let all = win32_shell.list_visible_windows()
@@ -213,34 +210,37 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool {
             }
             true
         }
-        }
     }
 }
 
 test "bar flyout and island toggles cleanly" {
-    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
-    assert s.flyout == .None
-    assert !s.island_expanded
-    let quit1 = apply_change(mut s, .ToggleFlyout(.Start))
-    assert !quit1 && s.flyout == .Start
-    let _ = apply_change(mut s, .ToggleFlyout(.Start))
-    assert s.flyout == .None
-    let _ = apply_change(mut s, .ToggleFlyout(.Quick))
-    assert s.flyout == .Quick
-    let _ = apply_change(mut s, .ToggleIsland)
-    assert s.island_expanded
-    let quit2 = apply_change(mut s, .Quit)
-    assert quit2
+    provide { win32_shell.ShellApi } {
+        let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+        assert s.flyout == .None
+        assert !s.island_expanded
+        let quit1 = apply_change(mut s, .ToggleFlyout(.Start))
+        assert !quit1 && s.flyout == .Start
+        let _ = apply_change(mut s, .ToggleFlyout(.Start))
+        assert s.flyout == .None
+        let _ = apply_change(mut s, .ToggleFlyout(.Quick))
+        assert s.flyout == .Quick
+        let _ = apply_change(mut s, .ToggleIsland)
+        assert s.island_expanded
+        let quit2 = apply_change(mut s, .Quit)
+        assert quit2
+    }
 }
 
 test "bar start query filters builtin catalog and origin honors BarEdge" {
-    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
-    let _ = apply_change(mut s, .QueryChanged("notepad"))
-    assert !s.hits.is_empty()
-    assert s.hits[0].name == "Notepad"
+    provide { win32_shell.ShellApi } {
+        let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+        let _ = apply_change(mut s, .QueryChanged("notepad"))
+        assert !s.hits.is_empty()
+        assert s.hits[0].name == "Notepad"
 
-    let scr = win32_shell.ScreenSize { width: 1920, height: 1080 }
-    assert bar_origin_y(scr, .Top, 40) == 0.0
-    assert bar_origin_y(scr, .Bottom, 40) == 1040.0
-    assert filter_taskbar_windows(Vec.new<win32_shell.WindowInfo>()).is_empty()
+        let scr = win32_shell.ScreenSize { width: 1920, height: 1080 }
+        assert bar_origin_y(scr, .Top, 40) == 0.0
+        assert bar_origin_y(scr, .Bottom, 40) == 1040.0
+        assert filter_taskbar_windows(Vec.new<win32_shell.WindowInfo>()).is_empty()
+    }
 }
