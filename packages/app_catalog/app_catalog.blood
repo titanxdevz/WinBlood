@@ -95,7 +95,7 @@ pub fn AppCatalog.with_builtins() -> AppCatalog {
 }
 
 fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth: u8) needs { std.sys.Fs } {
-    let items = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError(_) => return }
+    let items = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return }
     for item in items {
         let name = item.name
         if name == "." || name == ".." { continue }

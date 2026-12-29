@@ -119,11 +119,11 @@ pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
         .Some(p) => p
         .None => return Config.default()
     }
-    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError(_) => false }
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
     if !exists { return Config.default() }
     let text = try { std.sys.Fs.read_text(path)? } catch {
-        std.sys.IoError(_) => return Config.default()
-        std.Malformed(_) => return Config.default()
+        std.sys.IoError { .. } => return Config.default()
+        std.Malformed { .. } => return Config.default()
     }
     parse_config(text)
 }
@@ -137,14 +137,14 @@ pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
         .Some(p) => p
         .None => return false
     }
-    let mk_ok = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError(_) => false }
+    let mk_ok = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false }
     if !mk_ok { return false }
     let text = serialize_config(cfg)
     let bytes = Vec.new<u8>()
     for i in 0..text.len() {
         bytes.push(text.byte(i))
     }
-    try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError(_) => false }
+    try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
 }
 
 test "config roundtrip preserves all fields" {

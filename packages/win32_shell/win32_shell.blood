@@ -184,7 +184,7 @@ pub fn list_visible_windows() -> Vec<WindowInfo> needs { ShellApi } {
                     let buf = Vec.filled<u16>(256, 0)
                     let len = ShellApi.window_text(hwnd, mut buf, 256)
                     if len > 0 {
-                        let title = try { std.utf16.utf16_to_utf8_strict(buf[0..len.to_u64()])? } catch { std.Malformed(_) => continue }
+                        let title = try { std.utf16.utf16_to_utf8_strict(buf[0..len.to_u64()])? } catch { std.Malformed { .. } => continue }
                         if !title.is_empty() {
                             out.push(WindowInfo { hwnd: hwnd, title: title })
                         }
