@@ -1,0 +1,99 @@
+namespace win32_shell
+
+@repr(C)
+struct Counters {
+    size: u32 = 72
+    faults: u32 = 0
+    peak: u64 = 0
+    working: u64 = 0
+    peak_paged: u64 = 0
+    paged: u64 = 0
+    peak_nonpaged: u64 = 0
+    nonpaged: u64 = 0
+    page: u64 = 0
+    peak_page: u64 = 0
+}
+
+pub struct Task {
+    pub pid: u32
+    pub name: str
+    pub working: u64
+    pub measured: bool
+}
+
+pub struct Volume {
+    pub root: str
+    pub available: u64
+    pub total: u64
+}
+
+fn inspect(pid: u32) -> Option<Task> needs { ShellApi } {
+    // PROCESS_QUERY_LIMITED_INFORMATION only. Never request VM read or write access.
+    let handle = ShellApi.open_query(4096,0,pid)
+    if handle == 0 { return .None }
+    defer { let _ = ShellApi.close_handle(handle) }
+    let buf = Vec.filled<u16>(2048,0)
+    let size: u32 = 2048
+    if ShellApi.image_name(handle,0,mut buf,mut size) == 0 || size > 2048 { return .None }
+    let path = try { std.utf16.utf16_to_utf8_strict(buf[0..size.to_u64()])? } catch { std.Malformed { .. } => return .None }
+    let name = try { std.path.file_name_in(.Windows,path)? } catch { std.NotFound { .. } => return .None }
+    let counters = Counters {}
+    let measured = ShellApi.usage(handle,mut counters,72) != 0
+    .Some(Task { pid: pid, name: name, working: counters.working, measured: measured })
+}
+
+pub fn tasks() -> Vec<Task> needs { ShellApi } {
+    let out = Vec.new<Task>()
+    let ids = Vec.filled<u32>(65536,0)
+    let bytes: u32 = 0
+    if ShellApi.processes(mut ids,262144,mut bytes) == 0 { return move out }
+    for id in ids[0..(bytes / 4).to_u64()] {
+        if inspect(id) is .Some(task) {
+            out.insert_top_k(move task,65536,|a: Task,b: Task| -> bool {
+                if a.working == b.working { a.pid < b.pid } else { a.working > b.working }
+            })
+        }
+    }
+    move out
+}
+
+pub fn volumes() -> Vec<Volume> needs { ShellApi } {
+    let out = Vec.new<Volume>()
+    let mask = ShellApi.drives()
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    for i in 0..26 {
+        let bit: u32 = 1
+        if (mask & (bit << i.to_u32())) == 0 { continue }
+        let letter = letters[i..(i + 1)]
+        let root = "${letter}:\\"
+        let path = try { win.wide(root)? } catch { std.Malformed { .. } => continue }
+        if ShellApi.drive_type(path) != 3 { continue }
+        let available: u64 = 0
+        let total: u64 = 0
+        let free: u64 = 0
+        if ShellApi.disk(path,mut available,mut total,mut free) == 0 { continue }
+        out.push(Volume { root: root, available: available, total: total })
+    }
+    move out
+}
+
+test "Windows process snapshot includes this test process and releases query handles" {
+    assert std.mem.size_of<Counters>() == 72
+    if std.os.target() is .Windows {
+        provide { ShellApi } {
+            let found = false
+            let rows = tasks()
+            for row in rows {
+                if row.pid == ShellApi.pid() {
+                    assert !row.name.is_empty()
+                    assert row.measured && row.working > 0
+                    found = true
+                }
+            }
+            assert found
+            let disks = volumes()
+            assert !disks.is_empty()
+            for disk in disks { assert disk.available <= disk.total }
+        }
+    }
+}

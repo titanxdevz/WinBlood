@@ -7,6 +7,7 @@ Package {
             "ShellExecuteW",
             "GetSystemMetrics",
             "GetLocalTime",
+            "K32EnumProcesses", "OpenProcess", "QueryFullProcessImageNameW", "K32GetProcessMemoryInfo", "CloseHandle", "GetLogicalDrives", "GetDriveTypeW",
             "GetTopWindow", "GetWindowThreadProcessId", "GetCurrentProcessId", "SetWindowPos",
             "GetWindow",
             "GetWindowTextW",

@@ -50,6 +50,32 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
                 count += 1
             }
         }
+        .Tasks => {
+            v.text("task_heading","Processes by working set",heading)
+            v.text("task_note","Accessible processes only. Refresh to take a new snapshot.",dim)
+            for i in 0..s.tasks.len() {
+                let task = s.tasks[i]
+                if !q.is_empty() && !task.name.lower().contains(q) { continue }
+                let usage = if task.measured { "${task.working / 1048576} MiB" } else { "Unavailable" }
+                v.row("task_${i}",ui.Box { w: .Fill,h: .Hug, gap: 10.0,justify: .SpaceBetween }) { mut v =>
+                    v.text("task_name_${i}",task.name,text)
+                    v.text("task_pid_${i}","PID ${task.pid}   /   ${usage}",dim)
+                }
+                count += 1
+            }
+            if count == 0 { v.text("task_empty","No matching processes.",dim) }
+        }
+        .Drives => {
+            v.text("drives_heading","Local storage",heading)
+            for i in 0..s.volumes.len() {
+                let disk = s.volumes[i]
+                let gb = disk.total / 1073741824
+                let free = disk.available / 1073741824
+                button(mut v,p,"drive_${i}","${disk.root}    ${free} GiB available of ${gb} GiB",false,.Browse(disk.root.clone()))
+            }
+            if s.volumes.is_empty() { v.text("drive_empty","No accessible fixed drives.",dim) }
+            button(mut v,p,"cleanup","Windows storage settings",false,.Open("ms-settings:storagesense"))
+        }
         .Appearance => {
             v.text("color","Color theme",heading)
             button(mut v,p,"Oxid",theme.style_label(.Oxid),s.cfg.style == .Oxid,.Style(.Oxid))
@@ -98,6 +124,8 @@ pub fn main() -> u8 {
             cfg: theme.load_config()
             apps: app_catalog.AppCatalog.build()
             files: Vec.new<std.sys.DirEntry>()
+            tasks: Vec.new<win32_shell.Task>()
+            volumes: Vec.new<win32_shell.Volume>()
             windows: Vec.new<win32_shell.WindowInfo>()
         }
         ui.run("WinBlood Control Center",940.0,640.0,move state,draw,|mut s, move msg, move cmds| -> ui.Cmds<Msg> {

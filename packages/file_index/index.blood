@@ -15,7 +15,7 @@ const MAX_BYTES: u64 = 8388608
 fn location() -> Option<str> needs { std.sys.Env } {
     let base = std.sys.Env.var("LOCALAPPDATA").unwrap_or("")
     if base.is_empty() { return .None }
-    .Some(std.path.join(base,"WinBlood"))
+    .Some(std.path.join_in(.Windows,base,"WinBlood"))
 }
 
 struct Scan {
@@ -34,7 +34,7 @@ fn collect(mut scan: Scan, dir: str, depth: u64) needs { std.sys.Fs } {
     for entry in entries {
         if scan.count >= MAX_FILES || scan.data.len() >= MAX_BYTES { scan.partial = true; return }
         if entry.hidden || entry.name.starts_with(".") || entry.name == "node_modules" { continue }
-        let path = std.path.join(dir,entry.name)
+        let path = std.path.join_in(.Windows,dir,entry.name)
         if entry.kind == .Dir {
             collect(mut scan,path,depth + 1)
         } else if entry.kind == .File && !path.contains("\n") && !path.contains("\r") {
@@ -53,7 +53,7 @@ pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio }
         let home = std.sys.Env.var("USERPROFILE").unwrap_or("")
         if home.is_empty() { return 1 }
         for folder in ["Documents","Downloads","Pictures","Desktop"] {
-            collect(mut scan,std.path.join(home,folder),0)
+            collect(mut scan,std.path.join_in(.Windows,home,folder),0)
         }
     } else {
         if root.len() < 3 || root.byte(1) != 58 || (root.byte(2) != 92 && root.byte(2) != 47) {
@@ -64,9 +64,9 @@ pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio }
     }
     if scan.count == 0 && scan.partial { return 1 }
     std.sys.Fs.make_dir_all(dir)?
-    let temp = std.path.join(dir,"files.tmp")
+    let temp = std.path.join_in(.Windows,dir,"files.tmp")
     std.sys.Fs.write(temp,scan.data)?
-    std.sys.Fs.rename(temp,std.path.join(dir,"files.txt"))?
+    std.sys.Fs.rename(temp,std.path.join_in(.Windows,dir,"files.txt"))?
     std.sys.Stdio.write_out("Indexed ${scan.count} files\n")?
     if scan.partial { std.sys.Stdio.eprintln("Some folders or files were skipped.") }
     0
@@ -74,7 +74,7 @@ pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio }
 
 pub fn clear() -> bool needs { std.sys.Fs, std.sys.Env } {
     let dir = match location() { .Some(path) => path, .None => return false }
-    let path = std.path.join(dir,"files.txt")
+    let path = std.path.join_in(.Windows,dir,"files.txt")
     try {
         if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
         true
@@ -89,7 +89,7 @@ fn parse(raw: str) -> Index {
         let path = raw[start..i].trim()
         start = i + 1
         if path.len() < 4 || path.byte(1) != 58 || (path.byte(2) != 92 && path.byte(2) != 47) { continue }
-        let name = try { std.path.file_name(path)? } catch { std.NotFound { .. } => continue }
+        let name = try { std.path.file_name_in(.Windows,path)? } catch { std.NotFound { .. } => continue }
         search.Catalog.add(mut index.names,name)
         index.paths.push(path.clone())
         if index.paths.len() >= MAX_FILES { break }
@@ -99,7 +99,7 @@ fn parse(raw: str) -> Index {
 
 pub fn load() -> Index needs { std.sys.Fs, std.sys.Env } {
     let dir = match location() { .Some(path) => path, .None => return empty() }
-    let path = std.path.join(dir,"files.txt")
+    let path = std.path.join_in(.Windows,dir,"files.txt")
     let stat = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return empty() }
     if stat.len > MAX_BYTES { return empty() }
     let raw = try { std.sys.Fs.read_text(path)? } catch {

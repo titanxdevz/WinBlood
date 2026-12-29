@@ -4,9 +4,11 @@ The consumer package contains four native Blood programs. Explorer remains the s
 
 ## Local evidence
 
-On Windows x64 with Blood 0.0.25, Clang 19.1.7 and the Windows 10.0.26100 SDK, the frozen source check and 27 native tests passed. Lint returned two advisory messages for the developer gallery. The Control Center, launcher, bar, directory search and hidden Win32 probe linked locally. The probe returned zero and the directory query matched search.
+On Windows x64 with Blood 0.0.25, Clang 19.1.7 and the Windows 10.0.26100 SDK, the frozen source check and 29 native tests passed. Lint returned two advisory messages for the developer gallery. The Control Center, launcher, bar, directory search and hidden Win32 probe linked locally. The probe returned zero and the directory query matched search.
 
 Temporary-directory checks covered index replacement, excluded folders, Unicode and duplicate names, rejected relative roots, clean installation, reinstallation, collision refusal, preservation of edited and unrelated files, and removal. Installer tests invoke the packaged installation engine with all profile integrations disabled. The hidden WARP smoke run observed roughly 104 MiB for Control Center and 103 MiB for launcher at five seconds. These snapshots are not idle benchmarks or interactive UI tests.
+
+The Processes and Storage views use limited access process snapshots and fixed-drive queries. The first interactive pass verified the Control Center overview and exposed a launcher path problem. Companion paths now resolve from the module filename and a regression test covers a Unicode directory with spaces.
 
 ## Still open
 

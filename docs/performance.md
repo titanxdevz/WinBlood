@@ -1,6 +1,6 @@
 # Performance protocol
 
-No desktop performance measurements are available. The one-directory tool is a correctness probe. Its elapsed time includes enumeration and cannot stand in for a warm indexed query.
+On Windows build 26300 the first companion build indexed a synthetic 10,000-file tree in 321, 298, 295, 274 and 287 ms. The median was 295 ms. Run tools/benchmark-index.ps1 with the compiled wb-find.exe to repeat the measurement. This includes a process start and snapshot write. The one-directory tool is a correctness probe. Its elapsed time includes enumeration and cannot stand in for a warm indexed query.
 
 Record the commit, Blood version, optimization, CPU baseline, Windows build, hardware, graphics driver, DPI, power state and dataset manifest. Separate startup after reboot from subsequent launches and separate index construction from lookup. Use identical datasets, cache conditions and operations for WinRust, stock Windows and prior releases.
 

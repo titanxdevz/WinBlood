@@ -83,6 +83,13 @@ pub extern service ShellApi {
     fn owner(hwnd: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId";
     fn pid() -> u32 = "GetCurrentProcessId";
     fn position(hwnd: u64, after: u64, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32 = "SetWindowPos";
+    fn processes(@ptr mut ids: [u32], capacity: u32, mut bytes: u32) -> i32 = "K32EnumProcesses";
+    fn open_query(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    fn image_name(handle: u64, flags: u32, @ptr mut buf: [u16], mut size: u32) -> i32 = "QueryFullProcessImageNameW";
+    fn usage(handle: u64, mut counters: Counters, size: u32) -> i32 = "K32GetProcessMemoryInfo";
+    fn close_handle(handle: u64) -> i32 = "CloseHandle";
+    fn drives() -> u32 = "GetLogicalDrives";
+    fn drive_type(@ptr root: [u16]) -> u32 = "GetDriveTypeW";
     fn top_window(hwnd: u64) -> u64 = "GetTopWindow";
     fn next_window(hwnd: u64, cmd: u32) -> u64 = "GetWindow";
     fn window_text(hwnd: u64, @ptr mut buf: [u16], max_count: i32) -> i32 = "GetWindowTextW";
@@ -199,8 +206,7 @@ pub fn launch(path: str, args: str) -> bool needs { ShellApi } {
                 let size = ShellApi.module_name(0, mut buffer, 32768)
                 if size == 0 || size >= 32768 { return false }
                 let exe = try { std.utf16.utf16_to_utf8_strict(buffer[0..size.to_u64()])? } catch { std.Malformed { .. } => return false }
-                let dir = try { std.path.parent(exe)? } catch { std.NotFound { .. } => return false }
-                std.path.join(dir, path)
+                match sibling(exe,path) { .Some(result) => result, .None => return false }
             } else { path.clone() }
             let file = try { win.wide(resolved)? } catch { std.Malformed { .. } => return false }
             let params = try { win.wide(args)? } catch { std.Malformed { .. } => return false }
@@ -282,4 +288,21 @@ pub fn resources(path: str) -> str needs { ShellApi } {
     let free: u64 = 0
     if ShellApi.disk(wide, mut available, mut total, mut free) == 0 { return ram }
     "${ram}      Drive   ${available / 1073741824} of ${total / 1073741824} GiB available"
+}
+
+fn sibling(exe: str, name: str) -> Option<str> {
+    let slash = exe.len()
+    while slash > 0 {
+        if exe.byte(slash - 1) == 92 || exe.byte(slash - 1) == 47 { break }
+        slash -= 1
+    }
+    if slash < 3 || slash == exe.len() { return .None }
+    let base = exe[0..slash]
+    .Some("${base}${name}")
+}
+
+test "companion executable stays in package directory with spaces and unicode" {
+    let path = sibling("C:\\Apps\\My Tools\\文\\wb-control.exe","wb-launcher.exe")
+    assert path is .Some(value) && value == "C:\\Apps\\My Tools\\文\\wb-launcher.exe"
+    assert sibling("wb-control.exe","wb-bar.exe") is .None
 }

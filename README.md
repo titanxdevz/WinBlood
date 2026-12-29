@@ -16,7 +16,7 @@ No compiler or developer tools are required to run the packaged programs.
 
 | Program | Controls |
 |---|---|
-| wb-control.exe | Browse your user folder, filter apps and files, switch windows, inspect memory and drive space, choose colors and bar position, and open Windows settings pages. Refresh updates the current view. |
+| wb-control.exe | Browse your user folder, filter apps and files, switch windows, inspect running processes, working sets and fixed drives, choose colors and bar position, and open Windows settings pages. Refresh updates the current view. |
 | wb-launcher.exe | Search installed shortcuts and built-in utilities. Type = 6 * 7 for arithmetic or /report to find indexed files. Use the arrow keys and Enter to select, or Escape to close. File results open the containing folder. |
 | wb-bar.exe | A primary-display companion bar with Search, a window switcher, Control Center and clock. More cycles through windows. Quit closes the bar. Reopen after editing appearance. |
 | wb-find.exe | Run `wb-find.exe DIRECTORY QUERY` to rank names in one folder. Run `wb-find.exe --index "D:\Projects"` to replace the optional local index with a custom directory. |

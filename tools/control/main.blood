@@ -1,7 +1,7 @@
 namespace control
 
 @derive(Copy, Eq)
-enum Page { Home, Apps, Files, Windows, Appearance, Settings }
+enum Page { Home, Apps, Files, Windows, Tasks, Drives, Appearance, Settings }
 
 enum Msg {
     Visit(Page)
@@ -28,6 +28,8 @@ struct State {
     filter: str = ""
     resources: str = ""
     files: Vec<std.sys.DirEntry>
+    tasks: Vec<win32_shell.Task>
+    volumes: Vec<win32_shell.Volume>
     windows: Vec<win32_shell.WindowInfo>
     apps: app_catalog.AppCatalog
 }
@@ -48,6 +50,7 @@ fn browse(mut s: State, path: str) needs { std.sys.Fs } {
 fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_shell.ShellApi } {
     s.status = ""
     let old = s.cfg
+    let reload = match msg { .Refresh => true, .Visit(_) => true, _ => false }
     match move msg {
         .Visit(page) => {
             s.page = page
@@ -61,7 +64,7 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
         .Open(target) => if !win32_shell.launch(target, "") { s.status = "Windows could not open this item." }
         .Browse(path) => browse(mut s, path)
         .Up => {
-            let path = try { std.path.parent(s.path)? } catch { std.NotFound { .. } => return }
+            let path = try { std.path.parent_in(.Windows,s.path)? } catch { std.NotFound { .. } => return }
             if !path.is_empty() { browse(mut s, path) }
         }
         .IndexFiles => {
@@ -87,6 +90,8 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
         if theme.save_config(s.cfg) { s.status = "Saved. Reopen the bar and launcher to apply changes." }
         else { s.cfg = old; s.status = "Unable to save your preferences." }
     }
+    if reload && s.page == .Tasks { s.tasks = win32_shell.tasks() }
+    if reload && s.page == .Drives { s.volumes = win32_shell.volumes() }
     if s.page == .Windows { s.windows = win32_shell.list_visible_windows() }
     if s.page == .Home { s.resources = win32_shell.resources(s.home) }
 }
@@ -118,11 +123,13 @@ fn draw(s: State, mut v: ui.View<Msg>) {
                 button(mut v,p,"apps","Applications",s.page == .Apps,.Visit(.Apps))
                 button(mut v,p,"files","Files",s.page == .Files,.Visit(.Files))
                 button(mut v,p,"windows","Windows",s.page == .Windows,.Visit(.Windows))
+                button(mut v,p,"tasks","Processes",s.page == .Tasks,.Visit(.Tasks))
+                button(mut v,p,"drives","Storage",s.page == .Drives,.Visit(.Drives))
                 button(mut v,p,"theme","Appearance",s.page == .Appearance,.Visit(.Appearance))
                 button(mut v,p,"settings","System",s.page == .Settings,.Visit(.Settings))
             }
             v.col("page", ui.Box { w: .Fill, h: .Fill, style: panel, gap: 12.0 }) { mut v =>
-                if s.page == .Files || s.page == .Apps {
+                if s.page == .Files || s.page == .Apps || s.page == .Tasks {
                     if s.page == .Files {
                         v.row("address", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
                             button(mut v,p,"up","Up",false,.Up)

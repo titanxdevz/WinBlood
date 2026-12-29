@@ -105,7 +105,7 @@ pub fn build_results(s: State) -> Vec<ResultItem> {
         let hits = s.files.names.lookup(term,12)
         for hit in hits {
             let path = s.files.paths[hit.index]
-            let parent = try { std.path.parent(path)? } catch { std.NotFound { .. } => continue }
+            let parent = try { std.path.parent_in(.Windows,path)? } catch { std.NotFound { .. } => continue }
             out.push(ResultItem {
                 kind: .App
                 title: s.files.names.name(hit.index).to_owned()

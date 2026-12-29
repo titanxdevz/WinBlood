@@ -138,26 +138,9 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
     let state = State.new()
-    let p = theme.palette_for_config(state.cfg)
-    let ui_th = theme.ui_theme(p)
-
-    let panel_w: f32 = 680.0
-    let panel_h: f32 = 440.0
-    let scr = provide { win32_shell.ShellApi } { win32_shell.screen_size() }
-    let ox: f32 = if scr.width > 680 { ((scr.width - 680) / 2).to_f32() } else { 40.0 }
-    let oy: f32 = if scr.height > 440 { ((scr.height - 440) / 2).to_f32() } else { 40.0 }
-
     provide { ui.WindowHost, win32_shell.ShellApi } {
-        let sh = ui.Window.open(panel_w, panel_h, "WinBlood · Launcher", ui_th, ui.SurfaceMode.FloatingPanel {
-            focus: ui.PanelFocus.Activating
-        })
-        if !sh.is_open() { return 2u8 }
-        defer sh.close()
-        let _ = sh.set_panel_origin(ox, oy)
-        let scene = ui.Scene.new<Msg>(panel_w, panel_h)
-        sh.run_with(mut scene, mut state, 16u64, draw, |mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>| -> ui.Cmds<Msg> {
-            on(mut s, move msg, move cmds)
-        })
+        ui.run("WinBlood Launcher",720.0,510.0,move state,draw,
+            |mut s,move msg,move cmds| -> ui.Cmds<Msg> { on(mut s,move msg,move cmds) }
+        )
     }
-    0u8
 }
