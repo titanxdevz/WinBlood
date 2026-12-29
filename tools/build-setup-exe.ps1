@@ -38,7 +38,7 @@ try {
     $stageDir = Join-Path $workDir 'payload'
     New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-    $packageFiles = @('wb-find.exe', 'winprobe.exe', 'gallery.exe', 'install.ps1', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'WinBlood-Checksums.txt')
+    $packageFiles = @('wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe', 'winprobe.exe', 'gallery.exe', 'install.ps1', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'WinBlood-Checksums.txt')
     foreach ($file in $packageFiles) {
         $src = Join-Path $resolvedSource $file
         if (Test-Path $src) {
@@ -315,25 +315,21 @@ namespace WinBloodSetup
                     UpdateUserPath(opts.InstallDir, false);
                 }
 
-                string galleryExe = Path.Combine(opts.InstallDir, "gallery.exe");
                 if (opts.CreateDesktopShortcut)
                 {
-                    Report(onProgress, 88, "Creating Desktop shortcut...");
-                    string desktopLnk = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                        "WinBlood.lnk");
-                    CreateShortcut(desktopLnk, galleryExe, opts.InstallDir, "WinBlood Control Center");
+                    Report(onProgress, 88, "Creating Desktop shortcuts...");
+                    string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                    CreateAppShortcuts(desktopDir, opts.InstallDir);
                 }
 
                 if (opts.CreateStartMenuShortcut)
                 {
-                    Report(onProgress, 93, "Creating Start Menu shortcut...");
+                    Report(onProgress, 93, "Creating Start Menu shortcuts...");
                     string startDir = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                         "WinBlood");
                     Directory.CreateDirectory(startDir);
-                    string startLnk = Path.Combine(startDir, "WinBlood.lnk");
-                    CreateShortcut(startLnk, galleryExe, opts.InstallDir, "WinBlood Control Center");
+                    CreateAppShortcuts(startDir, opts.InstallDir);
                 }
 
                 if (opts.EnableForceWarp)
@@ -411,18 +407,41 @@ namespace WinBloodSetup
             }
         }
 
+        private static void CreateAppShortcuts(string targetDir, string installDir)
+        {
+            string galleryExe = Path.Combine(installDir, "gallery.exe");
+            if (File.Exists(galleryExe))
+            {
+                CreateShortcut(Path.Combine(targetDir, "WinBlood.lnk"), galleryExe, installDir, "WinBlood Control Center");
+            }
+            string barExe = Path.Combine(installDir, "wb-bar.exe");
+            if (File.Exists(barExe))
+            {
+                CreateShortcut(Path.Combine(targetDir, "WinBlood Bar.lnk"), barExe, installDir, "WinBlood Desktop Bar");
+            }
+            string launcherExe = Path.Combine(installDir, "wb-launcher.exe");
+            if (File.Exists(launcherExe))
+            {
+                CreateShortcut(Path.Combine(targetDir, "WinBlood Launcher.lnk"), launcherExe, installDir, "WinBlood App Launcher");
+            }
+        }
+
         private static void RemoveShortcuts()
         {
-            string desktopLnk = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                "WinBlood.lnk");
-            if (File.Exists(desktopLnk)) File.Delete(desktopLnk);
-
+            string[] names = new string[] { "WinBlood.lnk", "WinBlood Bar.lnk", "WinBlood Launcher.lnk" };
+            string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string startDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                 "WinBlood");
-            string startLnk = Path.Combine(startDir, "WinBlood.lnk");
-            if (File.Exists(startLnk)) File.Delete(startLnk);
+
+            foreach (string name in names)
+            {
+                string desktopLnk = Path.Combine(desktopDir, name);
+                if (File.Exists(desktopLnk)) File.Delete(desktopLnk);
+
+                string startLnk = Path.Combine(startDir, name);
+                if (File.Exists(startLnk)) File.Delete(startLnk);
+            }
             if (Directory.Exists(startDir) && Directory.GetFileSystemEntries(startDir).Length == 0)
             {
                 Directory.Delete(startDir, false);

@@ -1,0 +1,230 @@
+namespace win32_shell
+
+@repr(C) @derive(Copy, Eq)
+pub struct Rect {
+    pub left: i32 = 0
+    pub top: i32 = 0
+    pub right: i32 = 0
+    pub bottom: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+pub struct AppBarData {
+    pub cb_size: u32 = 48
+    pub pad0: u32 = 0
+    pub hwnd: u64 = 0
+    pub callback_msg: u32 = 0
+    pub edge: u32 = 0
+    pub rc: Rect = Rect {}
+    pub lparam: i64 = 0
+}
+
+@repr(C) @derive(Copy, Eq)
+pub struct SystemTime {
+    pub year: u16 = 0
+    pub month: u16 = 0
+    pub day_of_week: u16 = 0
+    pub day: u16 = 0
+    pub hour: u16 = 0
+    pub minute: u16 = 0
+    pub second: u16 = 0
+    pub milliseconds: u16 = 0
+}
+
+@derive(Copy, Eq)
+pub struct ScreenSize {
+    pub width: i32
+    pub height: i32
+}
+
+pub struct WindowInfo {
+    pub hwnd: u64
+    pub title: str
+}
+
+pub const ABE_LEFT: u32 = 0
+pub const ABE_TOP: u32 = 1
+pub const ABE_RIGHT: u32 = 2
+pub const ABE_BOTTOM: u32 = 3
+
+const ABM_NEW: u32 = 0
+const ABM_REMOVE: u32 = 1
+const ABM_QUERYPOS: u32 = 2
+const ABM_SETPOS: u32 = 3
+
+const SM_CXSCREEN: i32 = 0
+const SM_CYSCREEN: i32 = 1
+
+const GW_HWNDNEXT: u32 = 2
+const SW_SHOWNORMAL: i32 = 1
+const SW_RESTORE: i32 = 9
+
+extern service ShellApi {
+    fn app_bar(msg: u32, mut data: AppBarData) -> u64 = "SHAppBarMessage";
+    fn shell_exec(hwnd: u64, @ptr op: [u16], @ptr file: [u16], @ptr params: [u16], @ptr dir: [u16], show: i32) -> u64 = "ShellExecuteW";
+    fn metrics(index: i32) -> i32 = "GetSystemMetrics";
+    fn local_time(mut st: SystemTime) = "GetLocalTime";
+    fn top_window(hwnd: u64) -> u64 = "GetTopWindow";
+    fn next_window(hwnd: u64, cmd: u32) -> u64 = "GetWindow";
+    fn window_text(hwnd: u64, @ptr mut buf: [u16], max_count: i32) -> i32 = "GetWindowTextW";
+    fn is_visible(hwnd: u64) -> i32 = "IsWindowVisible";
+    fn set_foreground(hwnd: u64) -> i32 = "SetForegroundWindow";
+    fn show_window(hwnd: u64, cmd: i32) -> i32 = "ShowWindow";
+}
+
+pub fn screen_size() -> ScreenSize {
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let w = ShellApi.metrics(SM_CXSCREEN)
+            let h = ShellApi.metrics(SM_CYSCREEN)
+            ScreenSize {
+                width: if w > 0 { w } else { 1920 }
+                height: if h > 0 { h } else { 1080 }
+            }
+        }
+        _ => ScreenSize { width: 1920, height: 1080 }
+    }
+}
+
+fn two_digits(n: u16) -> str {
+    if n < 10 { "0${n}" } else { "${n}" }
+}
+
+pub fn format_clock(st: SystemTime) -> str {
+    two_digits(st.hour) + ":" + two_digits(st.minute)
+}
+
+pub fn local_clock_str() -> str {
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let st = SystemTime {}
+            ShellApi.local_time(mut st)
+            format_clock(st)
+        }
+        _ => "00:00"
+    }
+}
+
+pub fn bar_rect_for(screen: ScreenSize, edge: u32, thickness: i32) -> Rect {
+    let t = if thickness > 0 { thickness } else { 40 }
+    if edge == ABE_TOP {
+        Rect { left: 0, top: 0, right: screen.width, bottom: t }
+    } else if edge == ABE_LEFT {
+        Rect { left: 0, top: 0, right: t, bottom: screen.height }
+    } else if edge == ABE_RIGHT {
+        Rect { left: screen.width - t, top: 0, right: screen.width, bottom: screen.height }
+    } else {
+        Rect { left: 0, top: screen.height - t, right: screen.width, bottom: screen.height }
+    }
+}
+
+pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect {
+    let screen = screen_size()
+    let desired = bar_rect_for(screen, edge, thickness)
+    if hwnd == 0 { return desired }
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let data = AppBarData {
+                cb_size: 48
+                hwnd: hwnd
+                edge: edge
+                rc: desired
+            }
+            let _ = ShellApi.app_bar(ABM_NEW, mut data)
+            let _ = ShellApi.app_bar(ABM_QUERYPOS, mut data)
+            if edge == ABE_TOP {
+                data.rc.bottom = data.rc.top + thickness
+            } else if edge == ABE_BOTTOM {
+                data.rc.top = data.rc.bottom - thickness
+            } else if edge == ABE_LEFT {
+                data.rc.right = data.rc.left + thickness
+            } else {
+                data.rc.left = data.rc.right - thickness
+            }
+            let _ = ShellApi.app_bar(ABM_SETPOS, mut data)
+            data.rc
+        }
+        _ => desired
+    }
+}
+
+pub fn release_bar(hwnd: u64) -> bool {
+    if hwnd == 0 { return false }
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let data = AppBarData { cb_size: 48, hwnd: hwnd }
+            ShellApi.app_bar(ABM_REMOVE, mut data) != 0
+        }
+        _ => false
+    }
+}
+
+pub fn launch(path: str, args: str) -> bool {
+    if path.trim().is_empty() { return false }
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let op = try { win.wide("open")? } catch { std.Malformed { .. } => return false }
+            let file = try { win.wide(path)? } catch { std.Malformed { .. } => return false }
+            let params = try { win.wide(args)? } catch { std.Malformed { .. } => return false }
+            let dir = try { win.wide("")? } catch { std.Malformed { .. } => return false }
+            ShellApi.shell_exec(0, op, file, params, dir, SW_SHOWNORMAL) > 32
+        }
+        _ => false
+    }
+}
+
+pub fn list_visible_windows() -> Vec<WindowInfo> {
+    let out = Vec.new<WindowInfo>()
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let hwnd = ShellApi.top_window(0)
+            let count: u64 = 0
+            while hwnd != 0 && count < 512 {
+                if ShellApi.is_visible(hwnd) != 0 {
+                    let buf = Vec.filled<u16>(256, 0)
+                    let len = ShellApi.window_text(hwnd, mut buf, 256)
+                    if len > 0 {
+                        let title = try { std.utf16.utf16_to_utf8_strict(buf[0..len.to_u64()])? } catch { _ => "" }
+                        if !title.is_empty() {
+                            out.push(WindowInfo { hwnd: hwnd, title: title })
+                        }
+                    }
+                }
+                hwnd = ShellApi.next_window(hwnd, GW_HWNDNEXT)
+                count += 1
+            }
+            move out
+        }
+        _ => move out
+    }
+}
+
+pub fn focus_window(hwnd: u64) -> bool {
+    if hwnd == 0 { return false }
+    match std.os.target() {
+        .Windows => provide { ShellApi } {
+            let _ = ShellApi.show_window(hwnd, SW_RESTORE)
+            ShellApi.set_foreground(hwnd) != 0
+        }
+        _ => false
+    }
+}
+
+test "Win32 x64 ABI struct layouts" {
+    assert std.mem.size_of<Rect>() == 16
+    assert std.mem.align_of<Rect>() == 4
+    assert std.mem.size_of<AppBarData>() == 48
+    assert std.mem.align_of<AppBarData>() == 8
+    assert std.mem.size_of<SystemTime>() == 16
+    assert std.mem.align_of<SystemTime>() == 2
+}
+
+test "bar_rect_for and format_clock helpers" {
+    let scr = ScreenSize { width: 1920, height: 1080 }
+    let top = bar_rect_for(scr, ABE_TOP, 40)
+    assert top == Rect { left: 0, top: 0, right: 1920, bottom: 40 }
+    let bot = bar_rect_for(scr, ABE_BOTTOM, 40)
+    assert bot == Rect { left: 0, top: 1040, right: 1920, bottom: 1080 }
+    let st = SystemTime { hour: 9, minute: 5 }
+    assert format_clock(st) == "09:05"
+}

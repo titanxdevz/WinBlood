@@ -1,0 +1,167 @@
+namespace theme
+
+@derive(Copy, Eq)
+pub struct Config {
+    pub style: StyleId = .Win11Dark
+    pub bar_edge: BarEdge = .Bottom
+    pub corner_mode: CornerMode = .Auto
+    pub light_override: bool = false
+    pub compact: bool = false
+    pub show_island: bool = true
+    pub bar_height: i32 = 40
+}
+
+pub fn Config.default() -> Config {
+    Config {}
+}
+
+pub fn palette_for_config(cfg: Config) -> Palette {
+    palette_for(cfg.style, cfg.light_override, cfg.corner_mode)
+}
+
+fn bool_str(v: bool) -> str {
+    if v { "true" } else { "false" }
+}
+
+fn parse_bool(raw: str) -> Option<bool> {
+    let k = raw.trim().lower()
+    if k == "true" || k == "1" || k == "yes" { return .Some(true) }
+    if k == "false" || k == "0" || k == "no" { return .Some(false) }
+    .None
+}
+
+fn parse_i32(raw: str) -> Option<i32> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+    let val: i32 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 48 || b > 57 { return .None }
+        val = val * 10 + (b - 48).to_i32()
+    }
+    .Some(val)
+}
+
+pub fn serialize_config(cfg: Config) -> str {
+    "style=" + style_key(cfg.style) + "\n" +
+    "bar_edge=" + edge_key(cfg.bar_edge) + "\n" +
+    "corner_mode=" + corner_key(cfg.corner_mode) + "\n" +
+    "light_override=" + bool_str(cfg.light_override) + "\n" +
+    "compact=" + bool_str(cfg.compact) + "\n" +
+    "show_island=" + bool_str(cfg.show_island) + "\n" +
+    "bar_height=${cfg.bar_height}\n"
+}
+
+pub fn parse_config(text: str) -> Config {
+    let cfg = Config.default()
+    let start: u64 = 0
+    let len = text.len()
+    while start <= len {
+        let end = start
+        while end < len && text.byte(end) != 10 {
+            end += 1
+        }
+        let line = text[start..end].trim()
+        if !line.is_empty() && !line.starts_with("#") {
+            let eq: u64 = 0
+            let found = false
+            while eq < line.len() {
+                if line.byte(eq) == 61 {
+                    found = true
+                    break
+                }
+                eq += 1
+            }
+            if found {
+                let key = line[0..eq].trim().lower()
+                let val = line[(eq + 1)..line.len()].trim()
+                if key == "style" {
+                    if parse_style(val) is .Some(s) { cfg.style = s }
+                } else if key == "bar_edge" {
+                    if parse_edge(val) is .Some(e) { cfg.bar_edge = e }
+                } else if key == "corner_mode" {
+                    if parse_corner(val) is .Some(c) { cfg.corner_mode = c }
+                } else if key == "light_override" {
+                    if parse_bool(val) is .Some(b) { cfg.light_override = b }
+                } else if key == "compact" {
+                    if parse_bool(val) is .Some(b) { cfg.compact = b }
+                } else if key == "show_island" {
+                    if parse_bool(val) is .Some(b) { cfg.show_island = b }
+                } else if key == "bar_height" {
+                    if parse_i32(val) is .Some(h) {
+                        if h >= 24 && h <= 96 { cfg.bar_height = h }
+                    }
+                }
+            }
+        }
+        if end >= len { break }
+        start = end + 1
+    }
+    cfg
+}
+
+pub fn config_dir() -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var("LOCALAPPDATA") {
+        .Some(dir) => if dir.is_empty() { .None } else { .Some(dir + "\\WinBlood") }
+        .None => .None
+    }
+}
+
+pub fn config_path() -> Option<str> needs { std.sys.Env } {
+    match config_dir() {
+        .Some(dir) => .Some(dir + "\\settings.txt")
+        .None => .None
+    }
+}
+
+pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
+    let path = match config_path() {
+        .Some(p) => p
+        .None => return Config.default()
+    }
+    let exists = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if !exists { return Config.default() }
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return Config.default() }
+    parse_config(text)
+}
+
+pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let dir = match config_dir() {
+        .Some(d) => d
+        .None => return false
+    }
+    let path = match config_path() {
+        .Some(p) => p
+        .None => return false
+    }
+    let mk_ok = try { std.sys.Fs.make_dir_all(dir)?; true } catch { _ => false }
+    if !mk_ok { return false }
+    let text = serialize_config(cfg)
+    let bytes = Vec.new<u8>()
+    for i in 0..text.len() {
+        bytes.push(text.byte(i))
+    }
+    try { std.sys.Fs.write(path, bytes)?; true } catch { _ => false }
+}
+
+test "config roundtrip preserves all fields" {
+    let cfg = Config {
+        style: .Lagoon
+        bar_edge: .Top
+        corner_mode: .Sharp
+        light_override: true
+        compact: true
+        show_island: false
+        bar_height: 48
+    }
+    let raw = serialize_config(cfg)
+    let parsed = parse_config(raw)
+    assert parsed == cfg
+}
+
+test "parse_config ignores comments and invalid values" {
+    let parsed = parse_config("# WinBlood config\nstyle=oxid\nbar_height=999\nunknown=123\n")
+    assert parsed.style == .Oxid
+    assert parsed.bar_height == 40
+    assert parsed.bar_edge == .Bottom
+}

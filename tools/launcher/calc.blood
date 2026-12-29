@@ -1,0 +1,193 @@
+namespace launcher
+
+pub struct CalcResult {
+    pub expr: str
+    pub formatted: str
+}
+
+struct Parser {
+    src: str
+    pos: u64
+    ok: bool
+}
+
+fn is_ws(b: u8) -> bool {
+    b == 32 || b == 9 || b == 10 || b == 13
+}
+
+fn is_digit(b: u8) -> bool {
+    b >= 48 && b <= 57
+}
+
+fn skip_ws(mut p: Parser) {
+    while p.pos < p.src.len() && is_ws(p.src.byte(p.pos)) {
+        p.pos += 1
+    }
+}
+
+fn peek(mut p: Parser) -> u8 {
+    skip_ws(mut p)
+    if p.pos < p.src.len() { p.src.byte(p.pos) } else { 0 }
+}
+
+fn parse_number(mut p: Parser) -> f64 {
+    skip_ws(mut p)
+    let start = p.pos
+    let has_digits = false
+    let int_part: f64 = 0.0
+    while p.pos < p.src.len() && is_digit(p.src.byte(p.pos)) {
+        has_digits = true
+        let d = (p.src.byte(p.pos) - 48).to_f64()
+        int_part = int_part * 10.0 + d
+        p.pos += 1
+    }
+    let frac_part: f64 = 0.0
+    let frac_div: f64 = 1.0
+    if p.pos < p.src.len() && p.src.byte(p.pos) == 46 {
+        p.pos += 1
+        while p.pos < p.src.len() && is_digit(p.src.byte(p.pos)) {
+            has_digits = true
+            let d = (p.src.byte(p.pos) - 48).to_f64()
+            frac_part = frac_part * 10.0 + d
+            frac_div = frac_div * 10.0
+            p.pos += 1
+        }
+    }
+    if !has_digits || p.pos == start {
+        p.ok = false
+        return 0.0
+    }
+    int_part + frac_part / frac_div
+}
+
+fn parse_factor(mut p: Parser) -> f64 {
+    let ch = peek(mut p)
+    if ch == 43 {
+        p.pos += 1
+        return parse_factor(mut p)
+    }
+    if ch == 45 {
+        p.pos += 1
+        return -parse_factor(mut p)
+    }
+    if ch == 40 {
+        p.pos += 1
+        let val = parse_expr(mut p)
+        if peek(mut p) != 41 {
+            p.ok = false
+            return 0.0
+        }
+        p.pos += 1
+        return val
+    }
+    parse_number(mut p)
+}
+
+fn parse_term(mut p: Parser) -> f64 {
+    let left = parse_factor(mut p)
+    while p.ok {
+        let op = peek(mut p)
+        if op == 42 {
+            p.pos += 1
+            let right = parse_factor(mut p)
+            left = left * right
+        } else if op == 47 {
+            p.pos += 1
+            let right = parse_factor(mut p)
+            if right == 0.0 {
+                p.ok = false
+                return 0.0
+            }
+            left = left / right
+        } else if op == 37 {
+            p.pos += 1
+            let right = parse_factor(mut p)
+            if right == 0.0 {
+                p.ok = false
+                return 0.0
+            }
+            let q = (left / right).to_i64().to_f64()
+            left = left - q * right
+        } else {
+            break
+        }
+    }
+    left
+}
+
+fn parse_expr(mut p: Parser) -> f64 {
+    let left = parse_term(mut p)
+    while p.ok {
+        let op = peek(mut p)
+        if op == 43 {
+            p.pos += 1
+            let right = parse_term(mut p)
+            left = left + right
+        } else if op == 45 {
+            p.pos += 1
+            let right = parse_term(mut p)
+            left = left - right
+        } else {
+            break
+        }
+    }
+    left
+}
+
+fn format_number(val: f64) -> str {
+    let rounded = val.to_i64()
+    if rounded.to_f64() == val {
+        return "${rounded}"
+    }
+    "${val}"
+}
+
+fn has_math_operator(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 43 || b == 45 || b == 42 || b == 47 || b == 37 || b == 40 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn eval_calc(raw: str) -> Option<CalcResult> {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() { return .None }
+
+    let expr = trimmed
+    let forced = false
+    if trimmed.starts_with("=") {
+        expr = trimmed[1..trimmed.len()].trim()
+        forced = true
+    } else if trimmed.lower().starts_with("calc ") {
+        expr = trimmed[5..trimmed.len()].trim()
+        forced = true
+    }
+
+    if expr.is_empty() { return .None }
+    if !forced && !has_math_operator(expr) { return .None }
+
+    let p = Parser { src: expr, pos: 0, ok: true }
+    let val = parse_expr(mut p)
+    skip_ws(mut p)
+    if !p.ok || p.pos != expr.len() {
+        return .None
+    }
+    .Some(CalcResult { expr: expr.clone(), formatted: format_number(val) })
+}
+
+test "calc evaluates prefixed and bare arithmetic expressions" {
+    let r1 = eval_calc("= 2 + 3 * 4")
+    assert r1 is .Some(res1) && res1.formatted == "14"
+
+    let r2 = eval_calc("calc (10 + 5) / 3")
+    assert r2 is .Some(res2) && res2.formatted == "5"
+
+    let r3 = eval_calc("100 - 25.5")
+    assert r3 is .Some(res3) && res3.formatted == "74.5"
+
+    assert eval_calc("= 1 / 0") is .None
+    assert eval_calc("notepad") is .None
+}

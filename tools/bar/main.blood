@@ -1,0 +1,255 @@
+namespace bar
+
+priv fn text_style(mut v: ui.View<Msg>, color: u32, size: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        font: ui.Font.sized(size, ui.FACE_SEMIBOLD)
+        color: .Some(theme.rgba(color, 1.0))
+    })
+}
+
+priv fn muted_style(mut v: ui.View<Msg>, color: u32) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(theme.rgba(color, 1.0)) })
+}
+
+priv fn pill_box_style(mut v: ui.View<Msg>, bg: u32, border: u32, radius: f32, corners: ui.CornerShape) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(theme.rgba(bg, 1.0))
+        border: .Some(theme.rgba(border, 1.0))
+        border_w: 1.0
+        radius: radius
+        corners: corners
+        pad: ui.Insets.all(6.0)
+    })
+}
+
+priv fn draw_theme_btn(
+    mut v: ui.View<Msg>,
+    id: str,
+    label: str,
+    style: theme.StyleId,
+    active: theme.StyleId,
+    radius: f32,
+    ui_th: ui.tokens.Theme
+) {
+    ui.kit.button(
+        mut v,
+        id,
+        label,
+        ui.kit.ButtonStyle {
+            kind: if style == active { .Primary } else { .Secondary }
+            size: .Sm
+            radius: radius
+        },
+        ui_th,
+        .SetTheme(style)
+    )
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = theme.palette_for_config(s.cfg)
+    let ui_th = theme.ui_theme(p)
+
+    let bar_st = v.style(ui.Style {
+        bg: .Some(theme.rgba(p.surface, 1.0))
+        border: .Some(theme.rgba(p.line, 1.0))
+        border_w: 1.0
+        radius: 0.0
+        corners: p.corners
+        pad: ui.Insets.all(6.0)
+    })
+    let title_st = text_style(mut v, p.text, 13.0)
+    let accent_st = text_style(mut v, p.accent, 13.0)
+    let dim_st = muted_style(mut v, p.dim)
+
+    v.row("bar_root", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween, style: bar_st }) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .CloseFlyout)
+
+        v.row("bar_left", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+            ui.kit.button(
+                mut v,
+                "start_btn",
+                if s.flyout == .Start { "× Start" } else { "WinBlood" },
+                ui.kit.ButtonStyle {
+                    kind: .Primary
+                    size: .Sm
+                    radius: p.radius
+                },
+                ui_th,
+                .ToggleFlyout(.Start)
+            )
+
+            if s.flyout == .Start {
+                v.field(
+                    "start_search",
+                    "Search apps...",
+                    s.query,
+                    ui.FieldSpec { w: .Fixed { pt: 190.0 }, h: .Fixed { pt: 28.0 } },
+                    |move text: str| -> Msg { .QueryChanged(move text) }
+                )
+                if !s.query.is_empty() {
+                    ui.kit.button(
+                        mut v,
+                        "start_clr",
+                        "×",
+                        ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: p.radius },
+                        ui_th,
+                        .ClearQuery
+                    )
+                }
+                for i in 0..s.hits.len() {
+                    let hit = s.hits[i]
+                    ui.kit.button(
+                        mut v,
+                        "start_hit_${i}",
+                        truncate_label(hit.name, 16),
+                        ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, radius: p.radius },
+                        ui_th,
+                        .LaunchApp(hit.target.clone(), hit.args.clone())
+                    )
+                }
+            } else {
+                ui.kit.button(
+                    mut v,
+                    "spot_btn",
+                    "Spotlight",
+                    ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, radius: p.radius },
+                    ui_th,
+                    .LaunchSpotlight
+                )
+                if s.windows.is_empty() {
+                    v.text("no_wins", "Desktop", dim_st)
+                } else {
+                    for i in 0..s.windows.len() {
+                        let w = s.windows[i]
+                        ui.kit.button(
+                            mut v,
+                            "win_pill_${i}",
+                            truncate_label(w.title, 18),
+                            ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: p.radius },
+                            ui_th,
+                            .FocusWindow(w.hwnd)
+                        )
+                    }
+                }
+            }
+        }
+
+        if s.flyout == .None && s.cfg.show_island {
+            let island_st = pill_box_style(mut v, p.card, p.line, 14.0, p.corners)
+            v.row("island", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center, style: island_st }) { mut v =>
+                v.text("island_dot", "●", accent_st)
+                v.text(
+                    "island_txt",
+                    if s.island_expanded {
+                        "${theme.style_label(s.cfg.style)} · ${s.windows.len()} apps · ${if s.bar_reserved { "AppBar" } else { "Panel" }}"
+                    } else {
+                        "${theme.style_label(s.cfg.style)} · ${theme.edge_label(s.cfg.bar_edge)}"
+                    },
+                    dim_st
+                )
+            }
+            v.on_click(.ToggleIsland)
+        }
+
+        v.row("bar_right", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+            if s.flyout == .Quick {
+                draw_theme_btn(mut v, "th_oxid", "Oxid", .Oxid, s.cfg.style, p.radius, ui_th)
+                draw_theme_btn(mut v, "th_w11d", "Win11D", .Win11Dark, s.cfg.style, p.radius, ui_th)
+                draw_theme_btn(mut v, "th_w11l", "Win11L", .Win11Light, s.cfg.style, p.radius, ui_th)
+                draw_theme_btn(mut v, "th_term", "Term", .Terminal, s.cfg.style, p.radius, ui_th)
+                draw_theme_btn(mut v, "th_ruby", "Ruby", .Ruby, s.cfg.style, p.radius, ui_th)
+                draw_theme_btn(mut v, "th_lag", "Lagoon", .Lagoon, s.cfg.style, p.radius, ui_th)
+                ui.kit.button(
+                    mut v,
+                    "qs_cc",
+                    "Control Center",
+                    ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, radius: p.radius },
+                    ui_th,
+                    .LaunchControlCenter
+                )
+                ui.kit.button(
+                    mut v,
+                    "qs_sp",
+                    "Spotlight",
+                    ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, radius: p.radius },
+                    ui_th,
+                    .LaunchSpotlight
+                )
+                ui.kit.button(
+                    mut v,
+                    "qs_quit",
+                    "Quit",
+                    ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: p.radius },
+                    ui_th,
+                    .Quit
+                )
+            }
+
+            ui.kit.button(
+                mut v,
+                "quick_btn",
+                if s.flyout == .Quick { "× Quick" } else { "Quick Settings" },
+                ui.kit.ButtonStyle {
+                    kind: if s.flyout == .Quick { .Primary } else { .Secondary }
+                    size: .Sm
+                    radius: p.radius
+                },
+                ui_th,
+                .ToggleFlyout(.Quick)
+            )
+            v.text("clock_lbl", s.clock, title_st)
+        }
+    }
+}
+
+fn is_tick_msg(msg: Msg) -> bool {
+    match msg {
+        .Tick => true
+        _ => false
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let reschedule = is_tick_msg(msg)
+    let should_quit = apply_change(mut s, move msg)
+    if reschedule && !should_quit {
+        cmds.after(std.time.Duration.from_millis(1000), .Tick)
+    }
+    if should_quit {
+        cmds.quit()
+    }
+    move cmds
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
+    let state = State.new()
+    let p = theme.palette_for_config(state.cfg)
+    let ui_th = theme.ui_theme(p)
+
+    let scr = win32_shell.screen_size()
+    let bar_h_i32 = clamped_bar_height(state.cfg)
+    let bar_w: f32 = scr.width.to_f32()
+    let bar_h: f32 = bar_h_i32.to_f32()
+    let oy: f32 = bar_origin_y(scr, state.cfg.bar_edge, bar_h_i32)
+
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(bar_w, bar_h, BAR_TITLE, ui_th, ui.SurfaceMode.FloatingPanel {
+            focus: ui.PanelFocus.Activating
+        })
+        if !sh.is_open() { return 2u8 }
+        defer sh.close()
+        let _ = sh.set_panel_origin(0.0, oy)
+        let scene = ui.Scene.new<Msg>(bar_w, bar_h)
+        ui.dispatch_with(mut scene, mut state, .Tick, draw, on)
+        sh.run_with(mut scene, move state, 16u64, draw, on)
+
+        let remaining = win32_shell.list_visible_windows()
+        for w in remaining {
+            if w.title == BAR_TITLE {
+                let _ = win32_shell.release_bar(w.hwnd)
+                break
+            }
+        }
+    }
+    0u8
+}

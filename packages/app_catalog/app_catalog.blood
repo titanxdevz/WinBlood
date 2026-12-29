@@ -1,0 +1,198 @@
+namespace app_catalog
+
+@derive(Copy, Eq)
+pub enum EntryKind {
+    Builtin
+    Utility
+    StartMenu
+    Desktop
+}
+
+pub struct AppEntry {
+    pub name: str
+    pub target: str
+    pub args: str
+    pub category: str
+    pub kind: EntryKind
+}
+
+pub struct AppHit {
+    pub index: u64
+    pub name: str
+    pub target: str
+    pub args: str
+    pub category: str
+    pub tier: u8
+    pub tier_label: str
+    pub kind: EntryKind
+}
+
+pub struct AppCatalog {
+    priv catalog: search.Catalog
+    priv entries: Vec<AppEntry>
+}
+
+pub fn tier_label(tier: u8) -> str {
+    match tier {
+        0 => "Exact"
+        1 => "Prefix"
+        2 => "Match"
+        3 => "Swap"
+        _ => "Fuzzy"
+    }
+}
+
+pub fn is_launchable_name(name: str) -> bool {
+    let lower = name.lower()
+    lower.ends_with(".lnk") || lower.ends_with(".exe")
+}
+
+pub fn display_name_from_filename(name: str) -> str {
+    if is_launchable_name(name) && name.len() > 4 {
+        return name[0..(name.len() - 4)].clone()
+    }
+    name.clone()
+}
+
+pub fn AppCatalog.empty() -> AppCatalog {
+    AppCatalog {
+        catalog: search.Catalog.new()
+        entries: Vec.new<AppEntry>()
+    }
+}
+
+pub fn AppCatalog.add(mut cat: AppCatalog, entry: AppEntry) {
+    let key = entry.name.trim().lower()
+    if key.is_empty() { return }
+    for existing in cat.entries {
+        if existing.name.lower() == key { return }
+    }
+    search.Catalog.add(mut cat.catalog, entry.name)
+    cat.entries.push(AppEntry {
+        name: entry.name.clone()
+        target: entry.target.clone()
+        args: entry.args.clone()
+        category: entry.category.clone()
+        kind: entry.kind
+    })
+}
+
+pub fn AppCatalog.with_builtins() -> AppCatalog {
+    let cat = AppCatalog.empty()
+    AppCatalog.add(mut cat, AppEntry { name: "Control Center", target: "gallery.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "WinBlood Bar", target: "wb-bar.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "WinBlood Launcher", target: "wb-launcher.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "WinBlood Find", target: "wb-find.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "WinProbe", target: "winprobe.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "Notepad", target: "notepad.exe", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "Calculator", target: "calc.exe", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "Settings", target: "ms-settings:", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "Task Manager", target: "taskmgr.exe", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "Windows Terminal", target: "wt.exe", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "Command Prompt", target: "cmd.exe", args: "", category: "Windows Utility", kind: .Utility })
+    AppCatalog.add(mut cat, AppEntry { name: "File Explorer", target: "explorer.exe", args: "", category: "Windows Utility", kind: .Utility })
+    move cat
+}
+
+fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth: u8) needs { std.sys.Fs } {
+    let items = try { std.sys.Fs.list(dir)? } catch { _ => return }
+    for item in items {
+        let name = item.name
+        if name == "." || name == ".." { continue }
+        let full = dir + "\\" + name
+        if is_launchable_name(name) {
+            let label = display_name_from_filename(name)
+            AppCatalog.add(mut cat, AppEntry {
+                name: label
+                target: full
+                args: ""
+                category: category
+                kind: kind
+            })
+        } else if depth > 0 {
+            scan_dir(mut cat, full, category, kind, depth - 1)
+        }
+    }
+}
+
+pub fn AppCatalog.build() -> AppCatalog needs { std.sys.Fs, std.sys.Env } {
+    let cat = AppCatalog.with_builtins()
+    if std.sys.Env.var("APPDATA") is .Some(appdata) {
+        if !appdata.is_empty() {
+            scan_dir(mut cat, appdata + "\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
+        }
+    }
+    if std.sys.Env.var("ProgramData") is .Some(progdata) {
+        if !progdata.is_empty() {
+            scan_dir(mut cat, progdata + "\\Microsoft\\Windows\\Start Menu\\Programs", "Start Menu", .StartMenu, 2)
+        }
+    }
+    if std.sys.Env.var("USERPROFILE") is .Some(profile) {
+        if !profile.is_empty() {
+            scan_dir(mut cat, profile + "\\Desktop", "Desktop", .Desktop, 0)
+        }
+    }
+    move cat
+}
+
+pub fn AppCatalog.query(cat: AppCatalog, text: str, limit: u64) -> Vec<AppHit> {
+    let out = Vec.new<AppHit>()
+    let hits = cat.catalog.lookup(text, limit)
+    for hit in hits {
+        let item = cat.entries[hit.index]
+        out.push(AppHit {
+            index: hit.index
+            name: item.name.clone()
+            target: item.target.clone()
+            args: item.args.clone()
+            category: item.category.clone()
+            tier: hit.tier
+            tier_label: tier_label(hit.tier)
+            kind: item.kind
+        })
+    }
+    move out
+}
+
+pub fn AppCatalog.count(cat: AppCatalog) -> u64 {
+    cat.entries.len()
+}
+
+pub fn AppCatalog.get(cat: AppCatalog, index: u64) -> Option<AppEntry> {
+    if index >= cat.entries.len() { return .None }
+    let item = cat.entries[index]
+    .Some(AppEntry {
+        name: item.name.clone()
+        target: item.target.clone()
+        args: item.args.clone()
+        category: item.category.clone()
+        kind: item.kind
+    })
+}
+
+test "with_builtins populates utilities and supports fuzzy search" {
+    let cat = AppCatalog.with_builtins()
+    assert cat.count() >= 12
+    let hits = cat.query("calc", 5)
+    assert !hits.is_empty()
+    assert hits[0].name == "Calculator"
+    assert hits[0].target == "calc.exe"
+    let cc = cat.query("control", 5)
+    assert !cc.is_empty()
+    assert cc[0].name == "Control Center"
+}
+
+test "display_name_from_filename strips .lnk and .exe case-insensitively" {
+    assert is_launchable_name("Discord.LNK")
+    assert is_launchable_name("code.exe")
+    assert !is_launchable_name("readme.txt")
+    assert display_name_from_filename("Discord.lnk") == "Discord"
+    assert display_name_from_filename("Notepad.EXE") == "Notepad"
+}
+
+test "duplicate names are deduplicated" {
+    let cat = AppCatalog.with_builtins()
+    let before = cat.count()
+    AppCatalog.add(mut cat, AppEntry { name: "notepad", target: "C:\\notepad.exe", args: "", category: "Dup", kind: .Desktop })
+    assert cat.count() == before
+}

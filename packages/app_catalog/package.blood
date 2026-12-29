@@ -1,0 +1,5 @@
+Package {
+    name: "app_catalog"
+    caps: [.Fs, .Env]
+    deps: [Dep { name: "search" }]
+}

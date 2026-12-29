@@ -1,0 +1,159 @@
+namespace launcher
+
+priv fn text_style(mut v: ui.View<Msg>, color: u32, size: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        font: ui.Font.sized(size, ui.FACE_SEMIBOLD)
+        color: .Some(theme.rgba(color, 1.0))
+    })
+}
+
+priv fn muted_style(mut v: ui.View<Msg>, color: u32) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(theme.rgba(color, 1.0)) })
+}
+
+priv fn row_style(mut v: ui.View<Msg>, p: theme.Palette, selected: bool) -> ui.StyleId {
+    let bg = if selected { p.active } else { p.surface }
+    let border = if selected { p.accent } else { p.line }
+    v.style(ui.Style {
+        bg: .Some(theme.rgba(bg, 1.0))
+        hover_bg: .Some(theme.rgba(p.hover, 1.0))
+        pressed_bg: .Some(theme.rgba(p.active, 1.0))
+        border: .Some(theme.rgba(border, 1.0))
+        border_w: 1.0
+        radius: p.radius
+        corners: p.corners
+        pad: ui.Insets.all(10.0)
+    })
+}
+
+priv fn badge_tone(kind: ResultKind, badge: str) -> ui.kit.BadgeTone {
+    match kind {
+        .Calc => .Ok
+        .Command => .Accent
+        .App => {
+            if badge == "Exact" { return .Ok }
+            if badge == "Prefix" { return .Accent }
+            if badge == "Match" { return .Link }
+            .Warn
+        }
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = theme.palette_for_config(s.cfg)
+    let ui_th = theme.ui_theme(p)
+
+    let root_st = v.style(ui.Style {
+        bg: .Some(theme.rgba(p.bg, 1.0))
+        border: .Some(theme.rgba(p.line, 1.0))
+        border_w: 1.0
+        radius: p.radius
+        corners: p.corners
+        pad: ui.Insets.all(16.0)
+    })
+    let card_st = v.style(ui.Style {
+        bg: .Some(theme.rgba(p.card, 1.0))
+        border: .Some(theme.rgba(p.line, 1.0))
+        border_w: 1.0
+        radius: p.radius
+        corners: p.corners
+        pad: ui.Insets.all(8.0)
+    })
+    let title_st = text_style(mut v, p.text, 15.0)
+    let item_st = text_style(mut v, p.text, 14.0)
+    let dim_st = muted_style(mut v, p.dim)
+
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: root_st }) { mut v =>
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
+        v.key(ui.KeyIn.Enter, ui.Mods {}, .ActivateSelected)
+        v.key(ui.KeyIn.Down, ui.Mods {}, .MoveSelection(1))
+        v.key(ui.KeyIn.Up, ui.Mods {}, .MoveSelection(-1))
+
+        v.row("hdr", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.row("hdr_l", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text("hdr_title", "WinBlood Launcher", title_st)
+                ui.kit.badge(mut v, "hdr_theme", theme.style_label(s.cfg.style), .Accent, ui_th)
+            }
+            ui.kit.button(mut v, "hdr_close", "Esc · Close", ui.kit.ButtonStyle {
+                kind: .Ghost
+                size: .Sm
+                radius: p.radius
+            }, ui_th, .Close)
+        }
+
+        v.row("search_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.field(
+                "search",
+                "Search apps, = math (e.g. = 12 * 4), or commands (settings, bar, find, exit)...",
+                s.query,
+                ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 } },
+                |move text: str| -> Msg { .QueryChanged(move text) }
+            )
+            ui.kit.button(mut v, "clear_btn", "Clear", ui.kit.ButtonStyle {
+                kind: .Secondary
+                size: .Md
+                radius: p.radius
+                disabled: s.query.is_empty()
+            }, ui_th, .ClearQuery)
+        }
+
+        v.scroll("results_scroll", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_st }) { mut v =>
+            if s.results.is_empty() {
+                v.text("empty", "No matching apps, math expressions, or commands.", dim_st)
+            } else {
+                for i in 0..s.results.len() {
+                    let item = s.results[i]
+                    let is_sel = i == s.selected
+                    let st = row_style(mut v, p, is_sel)
+                    v.row("res_${i}", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, justify: .SpaceBetween, style: st }) { mut v =>
+                        v.col("res_l_${i}", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                            v.text("res_t_${i}", item.title, item_st)
+                            v.text("res_s_${i}", item.subtitle, dim_st)
+                        }
+                        ui.kit.badge(mut v, "res_b_${i}", item.badge, badge_tone(item.kind, item.badge), ui_th)
+                    }
+                    v.on_click(.ActivateIndex(i))
+                }
+            }
+        }
+
+        v.row("ftr", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("ftr_hint", "Enter: Launch · ↑↓: Select · Click: Run · Esc: Close", dim_st)
+            if !s.status_msg.is_empty() {
+                v.text("ftr_status", s.status_msg, dim_st)
+            }
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let should_quit = change(mut s, move msg)
+    if should_quit {
+        cmds.quit()
+    }
+    move cmds
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
+    let state = State.new()
+    let p = theme.palette_for_config(state.cfg)
+    let ui_th = theme.ui_theme(p)
+
+    let panel_w: f32 = 680.0
+    let panel_h: f32 = 440.0
+    let scr = win32_shell.screen_size()
+    let ox: f32 = if scr.width > 680 { ((scr.width - 680) / 2).to_f32() } else { 40.0 }
+    let oy: f32 = if scr.height > 440 { ((scr.height - 440) / 2).to_f32() } else { 40.0 }
+
+    provide { ui.WindowHost } {
+        let sh = ui.Window.open(panel_w, panel_h, "WinBlood · Launcher", ui_th, ui.SurfaceMode.FloatingPanel {
+            focus: ui.PanelFocus.Activating
+        })
+        if !sh.is_open() { return 2u8 }
+        defer sh.close()
+        let _ = sh.set_panel_origin(ox, oy)
+        let scene = ui.Scene.new<Msg>(panel_w, panel_h)
+        sh.run_with(mut scene, move state, 16u64, draw, on)
+    }
+    0u8
+}

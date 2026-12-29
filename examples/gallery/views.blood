@@ -3,18 +3,18 @@ namespace gallery
 priv fn text_style(mut v: ui.View<Msg>, color: u32, size: f32) -> ui.StyleId {
     v.style(ui.Style {
         font: ui.Font.sized(size, ui.FACE_SEMIBOLD)
-        color: .Some(rgba(color, 1.0))
+        color: .Some(theme.rgba(color, 1.0))
     })
 }
 
 priv fn muted_style(mut v: ui.View<Msg>, color: u32) -> ui.StyleId {
-    v.style(ui.Style { color: .Some(rgba(color, 1.0)) })
+    v.style(ui.Style { color: .Some(theme.rgba(color, 1.0)) })
 }
 
 priv fn surface_box_style(mut v: ui.View<Msg>, bg: u32, border: u32, radius: f32, corners: ui.CornerShape, pad: f32) -> ui.StyleId {
     v.style(ui.Style {
-        bg: .Some(rgba(bg, 1.0))
-        border: .Some(rgba(border, 1.0))
+        bg: .Some(theme.rgba(bg, 1.0))
+        border: .Some(theme.rgba(border, 1.0))
         border_w: 1.0
         radius: radius
         corners: corners
@@ -22,14 +22,14 @@ priv fn surface_box_style(mut v: ui.View<Msg>, bg: u32, border: u32, radius: f32
     })
 }
 
-priv fn nav_row_style(mut v: ui.View<Msg>, p: Palette, active: bool) -> ui.StyleId {
+priv fn nav_row_style(mut v: ui.View<Msg>, p: theme.Palette, active: bool) -> ui.StyleId {
     let bg = if active { p.active } else { p.surface }
     let fg = if active { p.text } else { p.dim }
     v.style(ui.Style {
-        bg: .Some(rgba(bg, 1.0))
-        hover_bg: .Some(rgba(p.hover, 1.0))
-        pressed_bg: .Some(rgba(p.active, 1.0))
-        color: .Some(rgba(fg, 1.0))
+        bg: .Some(theme.rgba(bg, 1.0))
+        hover_bg: .Some(theme.rgba(p.hover, 1.0))
+        pressed_bg: .Some(theme.rgba(p.active, 1.0))
+        color: .Some(theme.rgba(fg, 1.0))
         radius: p.radius
         corners: p.corners
         pad: ui.Insets.all(10.0)
@@ -43,10 +43,10 @@ priv fn tier_tone(tier: str) -> ui.kit.BadgeTone {
     .Warn
 }
 
-pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key_prefix: str) {
+pub fn draw_bar_preview(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key_prefix: str) {
     let bar_style = v.style(ui.Style {
-        bg: .Some(rgba(p.surface, 1.0))
-        border: .Some(rgba(p.line, 1.0))
+        bg: .Some(theme.rgba(p.surface, 1.0))
+        border: .Some(theme.rgba(p.line, 1.0))
         border_w: 1.0
         radius: if s.bar_edge == .Dock { 14.0 } else { p.radius }
         corners: p.corners
@@ -62,12 +62,12 @@ pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.
                 kind: .Primary
                 size: .Sm
                 radius: p.radius
-            }, theme, .SetFlyout(.Start))
+            }, ui_th, .SetFlyout(.Start))
             ui.kit.button(mut v, "${key_prefix}_search_btn", "Launcher", ui.kit.ButtonStyle {
                 kind: .Secondary
                 size: .Sm
                 radius: p.radius
-            }, theme, .SetFlyout(.Launcher))
+            }, ui_th, .SetFlyout(.Launcher))
             v.text("${key_prefix}_active_pg", page_title(s.page), title_st)
         }
 
@@ -77,8 +77,8 @@ pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.
                 v.text("${key_prefix}_island_dot", "●", accent_st)
                 v.text(
                     "${key_prefix}_island_txt",
-                    if s.island_expanded { "Focus ${if s.focus_on { "ON" } else { "OFF" }} · Vol ${s.volume}% · ${style_label(s.style_kind)}" }
-                    else { "${style_label(s.style_kind)} · ${bar_edge_label(s.bar_edge)}" },
+                    if s.island_expanded { "Focus ${if s.focus_on { "ON" } else { "OFF" }} · Vol ${s.volume}% · ${theme.style_label(s.style_kind)}" }
+                    else { "${theme.style_label(s.style_kind)} · ${bar_edge_label(s.bar_edge)}" },
                     dim_st
                 )
             }
@@ -88,7 +88,7 @@ pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.
         if s.show_tray {
             let tray_st = surface_box_style(mut v, p.card, p.line, p.radius, p.corners, 6.0)
             v.row("${key_prefix}_tray", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center, style: tray_st }) { mut v =>
-                ui.kit.badge(mut v, "${key_prefix}_wifi", if s.wifi_on { "Wi-Fi" } else { "Offline" }, if s.wifi_on { .Ok } else { .Warn }, theme)
+                ui.kit.badge(mut v, "${key_prefix}_wifi", if s.wifi_on { "Wi-Fi" } else { "Offline" }, if s.wifi_on { .Ok } else { .Warn }, ui_th)
                 v.text("${key_prefix}_vol", "Vol ${s.volume}%", dim_st)
                 v.text("${key_prefix}_clk", "12:00", title_st)
             }
@@ -97,10 +97,10 @@ pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.
     }
 }
 
-pub fn draw_sidebar(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_sidebar(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let side_style = v.style(ui.Style {
-        bg: .Some(rgba(p.surface, 1.0))
-        border: .Some(rgba(p.line, 1.0))
+        bg: .Some(theme.rgba(p.surface, 1.0))
+        border: .Some(theme.rgba(p.line, 1.0))
         border_w: 1.0
         radius: p.radius
         corners: p.corners
@@ -113,12 +113,12 @@ pub fn draw_sidebar(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
     v.col("sidebar", ui.Box { w: .Fixed { pt: 232.0 }, h: .Fill, gap: gap, style: side_style }) { mut v =>
         v.row("brand_row", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("brand_name", "WinBlood", brand_st)
-            ui.kit.badge(mut v, "phase_badge", "0.0.25", .Accent, theme)
+            ui.kit.badge(mut v, "phase_badge", "0.0.25", .Accent, ui_th)
         }
         v.text("brand_sub", "Desktop & Onboarding", sub_st)
-        ui.kit.divider_h(mut v, "side_div1", theme)
+        ui.kit.divider_h(mut v, "side_div1", ui_th)
 
-        v.field("sidebar_search", "Search settings & tools...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
+        v.field("sidebar_search", "Search apps & tools...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
             .QueryChanged(move text)
         })
 
@@ -133,13 +133,13 @@ pub fn draw_sidebar(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
                     let hit = hits[i]
                     let row_st = nav_row_style(mut v, p, false)
                     v.row("qhit_${i}", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
-                        v.text("qhit_t_${i}", hit.title, text_style(mut v, p.text, 13.0))
-                        ui.kit.badge(mut v, "qhit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), theme)
+                        v.text("qhit_t_${i}", hit.name, text_style(mut v, p.text, 13.0))
+                        ui.kit.badge(mut v, "qhit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), ui_th)
                     }
-                    v.on_click(.Nav(hit.target_page))
+                    v.on_click(.LaunchApp(hit.target.clone(), hit.args.clone()))
                 }
             }
-            ui.kit.divider_h(mut v, "side_div_hits", theme)
+            ui.kit.divider_h(mut v, "side_div_hits", ui_th)
         }
 
         draw_nav_item(s, p, mut v, "nav_onboard", .Onboarding, "Onboarding (4-Step)")
@@ -152,15 +152,15 @@ pub fn draw_sidebar(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
         draw_nav_item(s, p, mut v, "nav_about", .About, "About & Probes")
 
         v.spacer("side_spacer", .Fill, .Fill)
-        ui.kit.divider_h(mut v, "side_div2", theme)
+        ui.kit.divider_h(mut v, "side_div2", ui_th)
         v.row("user_pill", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("user_txt", "Standard User", sub_st)
-            ui.kit.badge(mut v, "user_safe", "No Shell Hook", .Ok, theme)
+            ui.kit.badge(mut v, "user_safe", "Saved Locally", .Ok, ui_th)
         }
     }
 }
 
-priv fn draw_nav_item(s: State, p: Palette, mut v: ui.View<Msg>, key: str, page: Page, label: str) {
+priv fn draw_nav_item(s: State, p: theme.Palette, mut v: ui.View<Msg>, key: str, page: Page, label: str) {
     let active = s.page == page
     let st = nav_row_style(mut v, p, active)
     let txt_st = text_style(mut v, if active { p.text } else { p.dim }, 14.0)
@@ -173,7 +173,7 @@ priv fn draw_nav_item(s: State, p: Palette, mut v: ui.View<Msg>, key: str, page:
     v.on_click(.Nav(page))
 }
 
-pub fn draw_onboarding(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_onboarding(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 8.0f32 } else { 14.0f32 }
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
@@ -184,63 +184,67 @@ pub fn draw_onboarding(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.V
             v.text("ob_title", "Welcome to WinBlood", title_st)
             v.text("ob_sub", "4-step guided onboarding · pure Blood 0.0.25", dim_st)
         }
-        ui.kit.button(mut v, "ob_skip", "Open Desktop Sandbox", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .Nav(.Sandbox))
+        ui.kit.button(mut v, "ob_skip", "Open Desktop Sandbox", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .Nav(.Sandbox))
     }
 
     v.row("ob_steps", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_step_pill(s, theme, mut v, "ob_s0", 0, "1. Welcome")
-        draw_step_pill(s, theme, mut v, "ob_s1", 1, "2. Render & Probes")
-        draw_step_pill(s, theme, mut v, "ob_s2", 2, "3. Theme & Bar")
-        draw_step_pill(s, theme, mut v, "ob_s3", 3, "4. Launch")
+        draw_step_pill(s, ui_th, mut v, "ob_s0", 0, "1. Welcome")
+        draw_step_pill(s, ui_th, mut v, "ob_s1", 1, "2. Render & Probes")
+        draw_step_pill(s, ui_th, mut v, "ob_s2", 2, "3. Theme & Bar")
+        draw_step_pill(s, ui_th, mut v, "ob_s3", 3, "4. Launch")
     }
 
     if s.onboard_step == 0 {
-        ui.kit.card_titled(mut v, "ob_c0", "Step 1 · Pure Blood Desktop Environment", "Safe, per-user, and Explorer-coexistent", .Default, theme) { mut v =>
+        ui.kit.card_titled(mut v, "ob_c0", "Step 1 · Pure Blood Desktop Environment", "Safe, per-user, and Explorer-coexistent", .Default, ui_th) { mut v =>
             v.text("ob_0a", "• Native Win32 + D3D12 + DirectComposition UI compiled from Blood 0.0.25.", dim_st)
-            v.text("ob_0b", "• Local fuzzy search (packages/search) with zero account and zero query history.", dim_st)
-            v.text("ob_0c", "• Never replaces Windows Explorer, hides your taskbar, or registers startup.", dim_st)
+            v.text("ob_0b", "• Local fuzzy search (packages/search + packages/app_catalog) with zero history.", dim_st)
+            v.text("ob_0c", "• Settings persist to %LOCALAPPDATA%\\WinBlood\\settings.txt without touching Explorer.", dim_st)
             v.row("ob_0_badges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                ui.kit.badge(mut v, "ob_b1", "Standard User", .Ok, theme)
-                ui.kit.badge(mut v, "ob_b2", "Reversible", .Accent, theme)
-                ui.kit.badge(mut v, "ob_b3", "No Native Shims", .Link, theme)
+                ui.kit.badge(mut v, "ob_b1", "Standard User", .Ok, ui_th)
+                ui.kit.badge(mut v, "ob_b2", "Reversible", .Accent, ui_th)
+                ui.kit.badge(mut v, "ob_b3", "No Native Shims", .Link, ui_th)
             }
         }
     } else if s.onboard_step == 1 {
-        ui.kit.card_titled(mut v, "ob_c1", "Step 2 · System & Render Mode", "D3D12 Shader Model 6.0 & WARP fallback awareness", .Default, theme) { mut v =>
+        ui.kit.card_titled(mut v, "ob_c1", "Step 2 · System & Render Mode", "D3D12 Shader Model 6.0 & WARP fallback awareness", .Default, ui_th) { mut v =>
             v.text("ob_1a", "• Hardware D3D12 requires a Shader Model 6.0 DXIL-capable GPU driver.", dim_st)
             v.text("ob_1b", "• Older GPUs (e.g. legacy WDDM drivers) can use BLOOD_UI_FORCE_WARP=1 for software SM 6.0 rendering.", dim_st)
-            ui.kit.switch(mut v, "ob_warp_sw", "Prefer WARP software fallback (BLOOD_UI_FORCE_WARP=1)", s.render_mode_warp, .ToggleRenderMode, theme)
+            ui.kit.switch(mut v, "ob_warp_sw", "Prefer WARP software fallback (BLOOD_UI_FORCE_WARP=1)", s.render_mode_warp, .ToggleRenderMode, ui_th)
             v.row("ob_1_probes", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                ui.kit.badge(mut v, "ob_pr1", "wb-find: Ready", .Ok, theme)
-                ui.kit.badge(mut v, "ob_pr2", "winprobe: Ready", .Ok, theme)
-                ui.kit.badge(mut v, "ob_pr3", if s.render_mode_warp { "Mode: WARP" } else { "Mode: Hardware D3D12" }, .Accent, theme)
+                ui.kit.badge(mut v, "ob_pr1", "wb-find: Ready", .Ok, ui_th)
+                ui.kit.badge(mut v, "ob_pr2", "winprobe: Ready", .Ok, ui_th)
+                ui.kit.badge(mut v, "ob_pr3", if s.render_mode_warp { "Mode: WARP" } else { "Mode: Hardware D3D12" }, .Accent, ui_th)
             }
         }
     } else if s.onboard_step == 2 {
-        ui.kit.card_titled(mut v, "ob_c2", "Step 3 · Pick Your Theme & Bar Layout", "Updates live across the entire shell and sandbox", .Default, theme) { mut v =>
+        ui.kit.card_titled(mut v, "ob_c2", "Step 3 · Pick Your Theme & Bar Layout", "Saves automatically to %LOCALAPPDATA%\\WinBlood\\settings.txt", .Default, ui_th) { mut v =>
             v.row("ob_2_st1", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                draw_style_btn(s, theme, mut v, "ob_st_oxid", .Oxid)
-                draw_style_btn(s, theme, mut v, "ob_st_w11d", .Win11Dark)
-                draw_style_btn(s, theme, mut v, "ob_st_w11l", .Win11Light)
+                draw_style_btn(s, ui_th, mut v, "ob_st_oxid", .Oxid)
+                draw_style_btn(s, ui_th, mut v, "ob_st_w11d", .Win11Dark)
+                draw_style_btn(s, ui_th, mut v, "ob_st_w11l", .Win11Light)
             }
             v.row("ob_2_st2", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                draw_style_btn(s, theme, mut v, "ob_st_term", .Terminal)
-                draw_style_btn(s, theme, mut v, "ob_st_ruby", .Ruby)
-                draw_style_btn(s, theme, mut v, "ob_st_lag", .Lagoon)
+                draw_style_btn(s, ui_th, mut v, "ob_st_term", .Terminal)
+                draw_style_btn(s, ui_th, mut v, "ob_st_ruby", .Ruby)
+                draw_style_btn(s, ui_th, mut v, "ob_st_lag", .Lagoon)
             }
             v.row("ob_2_bar", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                draw_edge_btn(s, theme, mut v, "ob_ed_top", .Top)
-                draw_edge_btn(s, theme, mut v, "ob_ed_bot", .Bottom)
-                draw_edge_btn(s, theme, mut v, "ob_ed_dock", .Dock)
+                draw_edge_btn(s, ui_th, mut v, "ob_ed_top", .Top)
+                draw_edge_btn(s, ui_th, mut v, "ob_ed_bot", .Bottom)
+                draw_edge_btn(s, ui_th, mut v, "ob_ed_dock", .Dock)
             }
-            ui.kit.checkbox(mut v, "ob_cmp", "Compact spacing", if s.compact { .Checked } else { .Unchecked }, .Density, theme)
+            ui.kit.checkbox(mut v, "ob_cmp", "Compact spacing", if s.compact { .Checked } else { .Unchecked }, .Density, ui_th)
         }
     } else {
-        ui.kit.card_titled(mut v, "ob_c3", "Step 4 · Ready for Desktop Sandbox", "Your selected profile is staged locally in memory", .Elevated, theme) { mut v =>
-            v.text("ob_3a", "• Theme: ${style_label(s.style_kind)} (${corner_label(s.corner_mode)})", item_st)
+        ui.kit.card_titled(mut v, "ob_c3", "Step 4 · Launch WinBlood Desktop Tools", "Profile saved to %LOCALAPPDATA%\\WinBlood\\settings.txt", .Elevated, ui_th) { mut v =>
+            v.text("ob_3a", "• Theme: ${theme.style_label(s.style_kind)} (${theme.corner_label(s.corner_mode)})", item_st)
             v.text("ob_3b", "• Bar Layout: ${bar_edge_label(s.bar_edge)} · Auto-hide: ${auto_hide_label(s.auto_hide)}", item_st)
-            v.text("ob_3c", "• Render Preference: ${if s.render_mode_warp { "WARP (BLOOD_UI_FORCE_WARP=1)" } else { "Hardware D3D12" }}", item_st)
-            ui.kit.button(mut v, "ob_launch_btn", "Launch Desktop Sandbox", ui.kit.ButtonStyle { kind: .Primary, size: .Lg }, theme, .Nav(.Sandbox))
+            v.text("ob_3c", "• Catalog: ${s.catalog.count()} discovered apps & tools", item_st)
+            v.row("ob_3_btns", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                ui.kit.button(mut v, "ob_launch_btn", "Open Desktop Sandbox", ui.kit.ButtonStyle { kind: .Primary, size: .Md }, ui_th, .Nav(.Sandbox))
+                ui.kit.button(mut v, "ob_launch_bar", "Launch Bar (wb-bar.exe)", ui.kit.ButtonStyle { kind: .Secondary, size: .Md }, ui_th, .LaunchBar)
+                ui.kit.button(mut v, "ob_launch_spot", "Launch Spotlight (wb-launcher.exe)", ui.kit.ButtonStyle { kind: .Secondary, size: .Md }, ui_th, .LaunchSpotlight)
+            }
         }
     }
 
@@ -249,30 +253,30 @@ pub fn draw_onboarding(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.V
             kind: .Secondary
             size: .Md
             disabled: s.onboard_step == 0
-        }, theme, .OnboardPrev)
+        }, ui_th, .OnboardPrev)
         if s.onboard_step < 3 {
             ui.kit.button(mut v, "ob_next", "Next Step", ui.kit.ButtonStyle {
                 kind: .Primary
                 size: .Md
-            }, theme, .OnboardNext)
+            }, ui_th, .OnboardNext)
         } else {
             ui.kit.button(mut v, "ob_done_btn", "Enter Sandbox", ui.kit.ButtonStyle {
                 kind: .Primary
                 size: .Md
-            }, theme, .Nav(.Sandbox))
+            }, ui_th, .Nav(.Sandbox))
         }
     }
 }
 
-priv fn draw_step_pill(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, step: u8, label: str) {
+priv fn draw_step_pill(s: State, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, step: u8, label: str) {
     ui.kit.button(mut v, key, label, ui.kit.ButtonStyle {
         kind: if s.onboard_step == step { .Primary } else { .Secondary }
         size: .Sm
         fill: true
-    }, theme, .OnboardStep(step))
+    }, ui_th, .OnboardStep(step))
 }
 
-pub fn draw_sandbox(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_sandbox(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 8.0f32 } else { 12.0f32 }
     let title_st = text_style(mut v, p.text, 20.0)
     let dim_st = muted_style(mut v, p.dim)
@@ -281,19 +285,21 @@ pub fn draw_sandbox(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
     v.row("sb_hdr", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.col("sb_hdr_l", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
             v.text("sb_title", "Interactive Desktop Sandbox", title_st)
-            v.text("sb_sub", "Click Start, Launcher, Dynamic Island, or Tray icons · ${style_label(s.style_kind)}", dim_st)
+            v.text("sb_sub", "Click Start, Launcher, Dynamic Island, or Tray icons · ${theme.style_label(s.style_kind)}", dim_st)
         }
         v.row("sb_hdr_r", ui.Box { w: .Hug, h: .Hug, gap: 6.0 }) { mut v =>
-            ui.kit.button(mut v, "sb_t_find", "wb-find", ui.kit.ButtonStyle { kind: if s.win_find_open { .Primary } else { .Secondary }, size: .Sm }, theme, .ToggleWinFind)
-            ui.kit.button(mut v, "sb_t_probe", "winprobe", ui.kit.ButtonStyle { kind: if s.win_probe_open { .Primary } else { .Secondary }, size: .Sm }, theme, .ToggleWinProbe)
-            ui.kit.button(mut v, "sb_t_notes", "Notes", ui.kit.ButtonStyle { kind: if s.win_notes_open { .Primary } else { .Secondary }, size: .Sm }, theme, .ToggleWinNotes)
+            ui.kit.button(mut v, "sb_t_find", "wb-find", ui.kit.ButtonStyle { kind: if s.win_find_open { .Primary } else { .Secondary }, size: .Sm }, ui_th, .ToggleWinFind)
+            ui.kit.button(mut v, "sb_t_probe", "winprobe", ui.kit.ButtonStyle { kind: if s.win_probe_open { .Primary } else { .Secondary }, size: .Sm }, ui_th, .ToggleWinProbe)
+            ui.kit.button(mut v, "sb_t_notes", "Notes", ui.kit.ButtonStyle { kind: if s.win_notes_open { .Primary } else { .Secondary }, size: .Sm }, ui_th, .ToggleWinNotes)
+            ui.kit.button(mut v, "sb_l_bar", "Launch wb-bar", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .LaunchBar)
+            ui.kit.button(mut v, "sb_l_spot", "Launch Spotlight", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .LaunchSpotlight)
         }
     }
 
     let wall_st = surface_box_style(mut v, p.surface, p.line, p.radius, p.corners, 14.0)
     v.col("sb_wallpaper", ui.Box { w: .Fill, h: .Hug, gap: gap, style: wall_st }) { mut v =>
         if s.bar_edge == .Top {
-            draw_bar_preview(s, p, theme, mut v, "sb_top")
+            draw_bar_preview(s, p, ui_th, mut v, "sb_top")
         }
 
         if s.island_expanded {
@@ -304,29 +310,29 @@ pub fn draw_sandbox(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
                     v.text("sb_isl_d", "Focus: ${if s.focus_on { "Active" } else { "Off" }} · Audio: ${s.volume}% · ${bar_edge_label(s.bar_edge)} Bar", dim_st)
                 }
                 v.row("sb_isl_r", ui.Box { w: .Hug, h: .Hug, gap: 6.0 }) { mut v =>
-                    ui.kit.button(mut v, "sb_isl_foc", if s.focus_on { "End Focus" } else { "Start Focus" }, ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, theme, .ToggleFocus)
-                    ui.kit.button(mut v, "sb_isl_cls", "Collapse", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .ToggleIslandExpand)
+                    ui.kit.button(mut v, "sb_isl_foc", if s.focus_on { "End Focus" } else { "Start Focus" }, ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .ToggleFocus)
+                    ui.kit.button(mut v, "sb_isl_cls", "Collapse", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .ToggleIslandExpand)
                 }
             }
         }
 
         if s.flyout == .Start {
-            draw_start_flyout(s, p, theme, mut v, item_st, dim_st)
+            draw_start_flyout(s, p, ui_th, mut v, item_st, dim_st)
         } else if s.flyout == .Quick {
-            draw_quick_flyout(s, p, theme, mut v, item_st, dim_st)
+            draw_quick_flyout(s, p, ui_th, mut v, item_st, dim_st)
         } else if s.flyout == .Launcher {
-            draw_launcher_flyout(s, p, theme, mut v, item_st, dim_st)
+            draw_launcher_flyout(s, p, ui_th, mut v, item_st, dim_st)
         }
 
         v.row("sb_windows", ui.Box { w: .Fill, h: .Hug, gap: gap }) { mut v =>
             if s.win_find_open {
-                draw_sandbox_window(p, theme, mut v, "win_find", "wb-find · Local Search", "Exact / Prefix / Substring / Swap / Fuzzy", "Catalog: ${s.catalog.count()} entries · Zero history", .Ok, "Active", .ToggleWinFind)
+                draw_sandbox_window(p, ui_th, mut v, "win_find", "wb-find · Local Search", "Exact / Prefix / Substring / Swap / Fuzzy", "Catalog: ${s.catalog.count()} entries · Zero history", .Ok, "Active", .ToggleWinFind)
             }
             if s.win_probe_open {
-                draw_sandbox_window(p, theme, mut v, "win_probe", "winprobe · Win32 Runtime", "D2D1 + DirectWrite + DWM + DPI v2", if s.render_mode_warp { "Render: WARP Software SM 6.0" } else { "Render: Hardware D3D12" }, .Accent, "Verified", .ToggleWinProbe)
+                draw_sandbox_window(p, ui_th, mut v, "win_probe", "winprobe · Win32 Runtime", "D2D1 + DirectWrite + DWM + DPI v2", if s.render_mode_warp { "Render: WARP Software SM 6.0" } else { "Render: Hardware D3D12" }, .Accent, "Verified", .ToggleWinProbe)
             }
             if s.win_notes_open {
-                draw_sandbox_window(p, theme, mut v, "win_notes", "Notes · WinBlood Shell", "Theme: ${style_label(s.style_kind)}", "Edge: ${bar_edge_label(s.bar_edge)} · Corners: ${corner_label(s.corner_mode)}", .Link, "Scratch", .ToggleWinNotes)
+                draw_sandbox_window(p, ui_th, mut v, "win_notes", "Notes · WinBlood Shell", "Theme: ${theme.style_label(s.style_kind)}", "Edge: ${bar_edge_label(s.bar_edge)} · Corners: ${theme.corner_label(s.corner_mode)}", .Link, "Scratch", .ToggleWinNotes)
             }
         }
 
@@ -335,14 +341,14 @@ pub fn draw_sandbox(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View
         }
 
         if s.bar_edge != .Top {
-            draw_bar_preview(s, p, theme, mut v, "sb_bot")
+            draw_bar_preview(s, p, ui_th, mut v, "sb_bot")
         }
     }
 }
 
 priv fn draw_sandbox_window(
-    p: Palette,
-    theme: ui.tokens.Theme,
+    p: theme.Palette,
+    ui_th: ui.tokens.Theme,
     mut v: ui.View<Msg>,
     key: str,
     title: str,
@@ -357,35 +363,35 @@ priv fn draw_sandbox_window(
         v.row("${key}_hdr", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("${key}_t", title, text_style(mut v, p.text, 14.0))
             v.row("${key}_r", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
-                ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
-                ui.kit.button(mut v, "${key}_x", "×", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, close_msg.clone())
+                ui.kit.badge(mut v, "${key}_b", badge_txt, tone, ui_th)
+                ui.kit.button(mut v, "${key}_x", "×", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, close_msg.clone())
             }
         }
-        ui.kit.divider_h(mut v, "${key}_div", theme)
+        ui.kit.divider_h(mut v, "${key}_div", ui_th)
         v.text("${key}_l1", line1, muted_style(mut v, p.dim))
         v.text("${key}_l2", line2, muted_style(mut v, p.dim))
     }
 }
 
-priv fn draw_start_flyout(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
+priv fn draw_start_flyout(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
     let fly_st = surface_box_style(mut v, p.card, p.accent, p.radius, p.corners, 14.0)
     v.col("fly_start", ui.Box { w: .Fill, h: .Hug, gap: 10.0, style: fly_st }) { mut v =>
         v.row("fs_top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("fs_hdr", "WinBlood Start", item_st)
-            ui.kit.button(mut v, "fs_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .SetFlyout(.None))
+            ui.kit.button(mut v, "fs_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .SetFlyout(.None))
         }
         v.field("fs_search", "Search apps & settings...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
             .QueryChanged(move text)
         })
         v.row("fs_pins", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-            ui.kit.button(mut v, "fs_p1", "wb-find", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, theme, .ToggleWinFind)
-            ui.kit.button(mut v, "fs_p2", "winprobe", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, theme, .ToggleWinProbe)
-            ui.kit.button(mut v, "fs_p3", "Notes", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, theme, .ToggleWinNotes)
-            ui.kit.button(mut v, "fs_p4", "Settings", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, theme, .Nav(.Appearance))
+            ui.kit.button(mut v, "fs_p1", "wb-bar", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, ui_th, .LaunchBar)
+            ui.kit.button(mut v, "fs_p2", "Spotlight", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, ui_th, .LaunchSpotlight)
+            ui.kit.button(mut v, "fs_p3", "Notes", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, ui_th, .ToggleWinNotes)
+            ui.kit.button(mut v, "fs_p4", "Settings", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, ui_th, .Nav(.Appearance))
         }
         v.row("fs_foot", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("fs_user", "Standard User · Local Only", dim_st)
-            ui.kit.button(mut v, "fs_pwr", if s.power_confirm { "Cancel Power Preview" } else { "Power / Lock" }, ui.kit.ButtonStyle { kind: .Danger, size: .Sm }, theme, .TogglePowerConfirm)
+            ui.kit.button(mut v, "fs_pwr", if s.power_confirm { "Cancel Power Preview" } else { "Power / Lock" }, ui.kit.ButtonStyle { kind: .Danger, size: .Sm }, ui_th, .TogglePowerConfirm)
         }
         if s.power_confirm {
             v.text("fs_pwr_msg", "Preview only: WinBlood does not shut down or lock your live session.", dim_st)
@@ -393,37 +399,37 @@ priv fn draw_start_flyout(s: State, p: Palette, theme: ui.tokens.Theme, mut v: u
     }
 }
 
-priv fn draw_quick_flyout(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
+priv fn draw_quick_flyout(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
     let fly_st = surface_box_style(mut v, p.card, p.accent, p.radius, p.corners, 14.0)
     v.col("fly_quick", ui.Box { w: .Fill, h: .Hug, gap: 10.0, style: fly_st }) { mut v =>
         v.row("fq_top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("fq_hdr", "Quick Settings", item_st)
-            ui.kit.button(mut v, "fq_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .SetFlyout(.None))
+            ui.kit.button(mut v, "fq_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .SetFlyout(.None))
         }
         v.row("fq_toggles", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-            ui.kit.button(mut v, "fq_wifi", if s.wifi_on { "Wi-Fi: ON" } else { "Wi-Fi: OFF" }, ui.kit.ButtonStyle { kind: if s.wifi_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, theme, .ToggleWifi)
-            ui.kit.button(mut v, "fq_bt", if s.bt_on { "Bluetooth: ON" } else { "Bluetooth: OFF" }, ui.kit.ButtonStyle { kind: if s.bt_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, theme, .ToggleBt)
-            ui.kit.button(mut v, "fq_foc", if s.focus_on { "Focus: ON" } else { "Focus: OFF" }, ui.kit.ButtonStyle { kind: if s.focus_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, theme, .ToggleFocus)
-            ui.kit.button(mut v, "fq_thm", if s.light { "Light" } else { "Dark" }, ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, theme, .Theme)
+            ui.kit.button(mut v, "fq_wifi", if s.wifi_on { "Wi-Fi: ON" } else { "Wi-Fi: OFF" }, ui.kit.ButtonStyle { kind: if s.wifi_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, ui_th, .ToggleWifi)
+            ui.kit.button(mut v, "fq_bt", if s.bt_on { "Bluetooth: ON" } else { "Bluetooth: OFF" }, ui.kit.ButtonStyle { kind: if s.bt_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, ui_th, .ToggleBt)
+            ui.kit.button(mut v, "fq_foc", if s.focus_on { "Focus: ON" } else { "Focus: OFF" }, ui.kit.ButtonStyle { kind: if s.focus_on { .Primary } else { .Secondary }, size: .Sm, fill: true }, ui_th, .ToggleFocus)
+            ui.kit.button(mut v, "fq_thm", if s.light { "Light" } else { "Dark" }, ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, fill: true }, ui_th, .Theme)
         }
         v.row("fq_vol_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("fq_vol_lbl", "Volume: ${s.volume}%", dim_st)
             v.row("fq_vol_btns", ui.Box { w: .Hug, h: .Hug, gap: 6.0 }) { mut v =>
-                ui.kit.button(mut v, "fq_vdn", "-10%", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, theme, .VolumeDown)
-                ui.kit.button(mut v, "fq_vup", "+10%", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, theme, .VolumeUp)
+                ui.kit.button(mut v, "fq_vdn", "-10%", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .VolumeDown)
+                ui.kit.button(mut v, "fq_vup", "+10%", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .VolumeUp)
             }
         }
     }
 }
 
-priv fn draw_launcher_flyout(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
+priv fn draw_launcher_flyout(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, item_st: ui.StyleId, dim_st: ui.StyleId) {
     let fly_st = surface_box_style(mut v, p.card, p.accent, p.radius, p.corners, 14.0)
     v.col("fly_launch", ui.Box { w: .Fill, h: .Hug, gap: 8.0, style: fly_st }) { mut v =>
         v.row("fl_top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.text("fl_hdr", "Command Launcher (packages/search)", item_st)
-            ui.kit.button(mut v, "fl_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .SetFlyout(.None))
+            v.text("fl_hdr", "Command Launcher (packages/app_catalog)", item_st)
+            ui.kit.button(mut v, "fl_close", "Close", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .SetFlyout(.None))
         }
-        v.field("fl_field", "Type to search WinBlood tools & settings...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
+        v.field("fl_field", "Type to search WinBlood & Windows apps...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
             .QueryChanged(move text)
         })
         let q = if s.query.trim().is_empty() { "a" } else { s.query }
@@ -432,16 +438,16 @@ priv fn draw_launcher_flyout(s: State, p: Palette, theme: ui.tokens.Theme, mut v
             let hit = hits[i]
             let row_st = nav_row_style(mut v, p, i == s.selected_hit)
             v.row("fl_h_${i}", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
-                v.text("fl_ht_${i}", "${hit.title} · ${hit.category}", item_st)
-                ui.kit.badge(mut v, "fl_hb_${i}", hit.tier_label, tier_tone(hit.tier_label), theme)
+                v.text("fl_ht_${i}", "${hit.name} · ${hit.category}", item_st)
+                ui.kit.badge(mut v, "fl_hb_${i}", hit.tier_label, tier_tone(hit.tier_label), ui_th)
             }
-            v.on_click(.Nav(hit.target_page))
+            v.on_click(.LaunchApp(hit.target.clone(), hit.args.clone()))
         }
-        v.text("fl_priv", "Local-only search · zero saved query history", dim_st)
+        v.text("fl_priv", "Local-only search · click any hit to launch via ShellExecuteW", dim_st)
     }
 }
 
-pub fn draw_overview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_overview(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 10.0f32 } else { 16.0f32 }
     let title_st = text_style(mut v, p.text, 22.0)
     let body_st = muted_style(mut v, p.dim)
@@ -450,54 +456,60 @@ pub fn draw_overview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.Vie
     v.text("ov_sub", "WinRust-inspired Blood desktop control center · pure Blood 0.0.25", body_st)
 
     v.row("ov_row1", ui.Box { w: .Fill, h: .Hug, gap: gap }) { mut v =>
-        ui.kit.card_titled(mut v, "ov_probe_card", "Win32 & Search Probes", "Local runtime & verification", .Default, theme) { mut v =>
-            v.text("ov_p1", "• Search: ${s.catalog.count()} local entries (packages/search)", body_st)
+        ui.kit.card_titled(mut v, "ov_probe_card", "Win32 & Search Probes", "Local runtime & verification", .Default, ui_th) { mut v =>
+            v.text("ov_p1", "• Catalog: ${s.catalog.count()} apps & tools (packages/app_catalog)", body_st)
             v.text("ov_p2", "• Graphics: D3D12 + DirectComposition + DirectWrite", body_st)
-            v.text("ov_p3", "• Windowing: Per-monitor DPI v2 · Explorer-coexistent", body_st)
+            v.text("ov_p3", "• Config: %LOCALAPPDATA%\\WinBlood\\settings.txt", body_st)
             v.row("ov_p_badges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                ui.kit.badge(mut v, "ov_b1", "Pure Blood", .Ok, theme)
-                ui.kit.badge(mut v, "ov_b2", "Offline Search", .Accent, theme)
+                ui.kit.badge(mut v, "ov_b1", "Pure Blood", .Ok, ui_th)
+                ui.kit.badge(mut v, "ov_b2", "Offline Search", .Accent, ui_th)
             }
         }
 
-        ui.kit.card_titled(mut v, "ov_theme_card", "Active Shell Profile", "Current style & bar configuration", .Default, theme) { mut v =>
-            v.text("ov_t1", "• Style: ${style_label(s.style_kind)} (${corner_label(s.corner_mode)})", body_st)
+        ui.kit.card_titled(mut v, "ov_theme_card", "Active Shell Profile", "Current style & bar configuration", .Default, ui_th) { mut v =>
+            v.text("ov_t1", "• Style: ${theme.style_label(s.style_kind)} (${theme.corner_label(s.corner_mode)})", body_st)
             v.text("ov_t2", "• Bar: ${bar_edge_label(s.bar_edge)} · Auto-hide: ${auto_hide_label(s.auto_hide)}", body_st)
             v.text("ov_t3", "• Setup preset: ${preset_title(s.setup_preset)}", body_st)
             v.row("ov_t_btns", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-                ui.kit.button(mut v, "ov_go_app", "Customize Style", ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, theme, .Nav(.Appearance))
-                ui.kit.button(mut v, "ov_go_setup", "Setup Presets", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, theme, .Nav(.Setup))
+                ui.kit.button(mut v, "ov_go_app", "Customize Style", ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, ui_th, .Nav(.Appearance))
+                ui.kit.button(mut v, "ov_go_setup", "Setup Presets", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, ui_th, .Nav(.Setup))
             }
         }
     }
 
-    ui.kit.card_titled(mut v, "ov_quick_card", "Quick Actions", "Jump to WinBlood modules", .Elevated, theme) { mut v =>
+    ui.kit.card_titled(mut v, "ov_quick_card", "Quick Actions", "Launch live WinBlood desktop tools", .Elevated, ui_th) { mut v =>
         v.row("ov_q_row", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
-            ui.kit.button(mut v, "ov_q_sand", "Open Desktop Sandbox", ui.kit.ButtonStyle { kind: .Primary, size: .Md }, theme, .Nav(.Sandbox))
-            ui.kit.button(mut v, "ov_q_launch", "Open Launcher", ui.kit.ButtonStyle { kind: .Secondary, size: .Md }, theme, .Nav(.Launcher))
-            ui.kit.button(mut v, "ov_q_theme", "Toggle Light/Dark", ui.kit.ButtonStyle { kind: .Ghost, size: .Md }, theme, .Theme)
+            ui.kit.button(mut v, "ov_q_bar", "Launch Bar (wb-bar.exe)", ui.kit.ButtonStyle { kind: .Primary, size: .Md }, ui_th, .LaunchBar)
+            ui.kit.button(mut v, "ov_q_spot", "Launch Spotlight (wb-launcher.exe)", ui.kit.ButtonStyle { kind: .Secondary, size: .Md }, ui_th, .LaunchSpotlight)
+            ui.kit.button(mut v, "ov_q_sand", "Open Sandbox", ui.kit.ButtonStyle { kind: .Ghost, size: .Md }, ui_th, .Nav(.Sandbox))
+            ui.kit.button(mut v, "ov_q_theme", "Toggle Light/Dark", ui.kit.ButtonStyle { kind: .Ghost, size: .Md }, ui_th, .Theme)
         }
     }
 }
 
-pub fn draw_launcher(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_launcher(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 8.0f32 } else { 14.0f32 }
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
     let item_st = text_style(mut v, p.text, 14.0)
 
-    v.text("ln_title", "Local Launcher", title_st)
-    v.text("ln_sub", "Exact, prefix, substring, transposed and subsequence matching via packages/search", dim_st)
+    v.row("ln_hdr", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("ln_hdr_l", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text("ln_title", "Local Launcher", title_st)
+            v.text("ln_sub", "Exact, prefix, substring, transposed and subsequence matching via packages/app_catalog", dim_st)
+        }
+        ui.kit.button(mut v, "ln_open_spot", "Launch Spotlight (wb-launcher.exe)", ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, ui_th, .LaunchSpotlight)
+    }
 
     v.row("ln_input_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-        v.field("ln_field", "Type to search tools, settings, or pages (e.g. 'find', 'dpr', 'bar')...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
+        v.field("ln_field", "Type to search apps, tools, or settings (e.g. 'find', 'calc', 'notepad')...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
             .QueryChanged(move text)
         })
         ui.kit.button(mut v, "ln_clear", "Clear", ui.kit.ButtonStyle {
             kind: .Secondary
             size: .Md
             disabled: s.query.is_empty()
-        }, theme, .ClearQuery)
+        }, ui_th, .ClearQuery)
     }
 
     let effective_query = if s.query.trim().is_empty() { "a" } else { s.query }
@@ -509,7 +521,7 @@ pub fn draw_launcher(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.Vie
         if s.query.trim().is_empty() { "Suggested Entries" } else { "Search Results (${hits.len()})" },
         "Zero account · No saved query history",
         .Default,
-        theme
+        ui_th
     ) { mut v =>
         if hits.is_empty() {
             v.text("ln_empty", "No matching entries in local catalog.", dim_st)
@@ -520,12 +532,12 @@ pub fn draw_launcher(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.Vie
                 let row_st = nav_row_style(mut v, p, selected)
                 v.row("ln_hit_${i}", ui.Box { w: .Fill, h: .Hug, gap: gap, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
                     v.col("ln_hit_l_${i}", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
-                        v.text("ln_hit_t_${i}", hit.title, item_st)
-                        v.text("ln_hit_h_${i}", "${hit.category} · ${hit.hint}", dim_st)
+                        v.text("ln_hit_t_${i}", hit.name, item_st)
+                        v.text("ln_hit_h_${i}", "${hit.category} · ${hit.target}", dim_st)
                     }
                     v.row("ln_hit_r_${i}", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                        ui.kit.badge(mut v, "ln_hit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), theme)
-                        ui.kit.button(mut v, "ln_hit_go_${i}", "Open", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .Nav(hit.target_page))
+                        ui.kit.badge(mut v, "ln_hit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), ui_th)
+                        ui.kit.button(mut v, "ln_hit_go_${i}", "Launch", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, ui_th, .LaunchApp(hit.target.clone(), hit.args.clone()))
                     }
                 }
                 v.on_click(.SelectHit(i))
@@ -534,7 +546,7 @@ pub fn draw_launcher(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.Vie
     }
 }
 
-pub fn draw_setup(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_setup(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 8.0f32 } else { 14.0f32 }
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
@@ -547,19 +559,19 @@ pub fn draw_setup(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<M
         ui.kit.button(mut v, "su_p_apps", "AppsOnly", ui.kit.ButtonStyle {
             kind: if s.setup_preset == .AppsOnly { .Primary } else { .Secondary }
             size: .Md
-        }, theme, .SetPreset(.AppsOnly))
+        }, ui_th, .SetPreset(.AppsOnly))
         ui.kit.button(mut v, "su_p_bal", "Balanced", ui.kit.ButtonStyle {
             kind: if s.setup_preset == .Balanced { .Primary } else { .Secondary }
             size: .Md
-        }, theme, .SetPreset(.Balanced))
+        }, ui_th, .SetPreset(.Balanced))
         ui.kit.button(mut v, "su_p_ltsc", "Ltsc", ui.kit.ButtonStyle {
             kind: if s.setup_preset == .Ltsc { .Primary } else { .Secondary }
             size: .Md
-        }, theme, .SetPreset(.Ltsc))
+        }, ui_th, .SetPreset(.Ltsc))
     }
 
     let view_idx: u64 = if s.setup_view == .Desktop { 0 } else { 1 }
-    ui.kit.tabs(mut v, "su_view_tabs", ["Desktop Preview", "Component List"], view_idx, .Pill, theme, |idx: u64| -> Msg {
+    ui.kit.tabs(mut v, "su_view_tabs", ["Desktop Preview", "Component List"], view_idx, .Pill, ui_th, |idx: u64| -> Msg {
         if idx == 0 { .SetSetupView(.Desktop) } else { .SetSetupView(.List) }
     })
 
@@ -569,21 +581,22 @@ pub fn draw_setup(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<M
             v.text("su_desk_hdr", "Desktop Layout Preview · ${preset_title(s.setup_preset)}", item_st)
             v.text("su_desk_desc", preset_summary(s.setup_preset), dim_st)
             v.row("su_mini_windows", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
-                draw_mini_win(p, theme, mut v, "mw_find", "wb-find", "Local Search", .Ok, "Per-User")
-                draw_mini_win(p, theme, mut v, "mw_probe", "winprobe", "Win32 Probes", .Ok, "Per-User")
+                draw_mini_win(p, ui_th, mut v, "mw_find", "wb-find", "Local Search", .Ok, "Per-User")
+                draw_mini_win(p, ui_th, mut v, "mw_probe", "winprobe", "Win32 Probes", .Ok, "Per-User")
                 if s.setup_preset != .AppsOnly {
-                    draw_mini_win(p, theme, mut v, "mw_bar", "BloodBar", "Overlay Shell", .Accent, "Reversible")
+                    draw_mini_win(p, ui_th, mut v, "mw_bar", "wb-bar", "Overlay Shell", .Accent, "Reversible")
                 }
             }
-            draw_bar_preview(s, p, theme, mut v, "su_desk")
+            draw_bar_preview(s, p, ui_th, mut v, "su_desk")
         }
     } else {
-        ui.kit.card_titled(mut v, "su_list_card", "Components in ${preset_title(s.setup_preset)}", preset_summary(s.setup_preset), .Default, theme) { mut v =>
-            draw_setup_list_row(theme, mut v, "sl_find", "wb-find.exe", "Local fuzzy directory search", "Per-User", .Ok, dim_st, item_st)
-            draw_setup_list_row(theme, mut v, "sl_probe", "winprobe.exe", "D2D1 / DirectWrite / DWM / DPI probe", "Per-User", .Ok, dim_st, item_st)
-            draw_setup_list_row(theme, mut v, "sl_gal", "gallery.exe", "WinBlood Control Center & Setup UI", "Reversible", .Accent, dim_st, item_st)
+        ui.kit.card_titled(mut v, "su_list_card", "Components in ${preset_title(s.setup_preset)}", preset_summary(s.setup_preset), .Default, ui_th) { mut v =>
+            draw_setup_list_row(ui_th, mut v, "sl_find", "wb-find.exe", "Local fuzzy directory search", "Per-User", .Ok, dim_st, item_st)
+            draw_setup_list_row(ui_th, mut v, "sl_probe", "winprobe.exe", "D2D1 / DirectWrite / DWM / DPI probe", "Per-User", .Ok, dim_st, item_st)
+            draw_setup_list_row(ui_th, mut v, "sl_gal", "gallery.exe", "WinBlood Control Center & Setup UI", "Reversible", .Accent, dim_st, item_st)
             if s.setup_preset != .AppsOnly {
-                draw_setup_list_row(theme, mut v, "sl_bar", "Overlay Bar", "SHAppBarMessage work-area reservation (no Winlogon replace)", "No Shell Replace", .Link, dim_st, item_st)
+                draw_setup_list_row(ui_th, mut v, "sl_bar", "wb-bar.exe", "SHAppBarMessage work-area reservation (no Winlogon replace)", "No Shell Replace", .Link, dim_st, item_st)
+                draw_setup_list_row(ui_th, mut v, "sl_spot", "wb-launcher.exe", "Borderless Spotlight command launcher", "Per-User", .Ok, dim_st, item_st)
             }
         }
     }
@@ -592,21 +605,21 @@ pub fn draw_setup(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<M
         ui.kit.button(mut v, "su_dry_btn", if s.dry_run_applied { "Dry-Run Verified ✓" } else { "Preview Dry-Run Scope" }, ui.kit.ButtonStyle {
             kind: .Primary
             size: .Md
-        }, theme, .ToggleDryRun)
-        ui.kit.badge(mut v, "su_safe_b1", "Standard User", .Ok, theme)
-        ui.kit.badge(mut v, "su_safe_b2", "No Startup Hook", .Ok, theme)
+        }, ui_th, .ToggleDryRun)
+        ui.kit.badge(mut v, "su_safe_b1", "Standard User", .Ok, ui_th)
+        ui.kit.badge(mut v, "su_safe_b2", "No Startup Hook", .Ok, ui_th)
     }
 
     if s.dry_run_applied {
-        ui.kit.card_toned(mut v, "su_dry_card", .Subtle, theme) { mut v =>
+        ui.kit.card_toned(mut v, "su_dry_card", .Subtle, ui_th) { mut v =>
             v.text("su_dry_txt", "Dry-run: would stage ${preset_title(s.setup_preset)} in %LOCALAPPDATA%\\Programs\\WinBlood without touching Explorer or HKCU\\Run.", dim_st)
         }
     }
 }
 
 priv fn draw_mini_win(
-    p: Palette,
-    theme: ui.tokens.Theme,
+    p: theme.Palette,
+    ui_th: ui.tokens.Theme,
     mut v: ui.View<Msg>,
     key: str,
     title: str,
@@ -618,14 +631,14 @@ priv fn draw_mini_win(
     v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 6.0, style: win_st }) { mut v =>
         v.row("${key}_top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             v.text("${key}_t", title, text_style(mut v, p.text, 14.0))
-            ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
+            ui.kit.badge(mut v, "${key}_b", badge_txt, tone, ui_th)
         }
         v.text("${key}_s", sub, muted_style(mut v, p.dim))
     }
 }
 
 priv fn draw_setup_list_row(
-    theme: ui.tokens.Theme,
+    ui_th: ui.tokens.Theme,
     mut v: ui.View<Msg>,
     key: str,
     name: str,
@@ -640,43 +653,43 @@ priv fn draw_setup_list_row(
             v.text("${key}_n", name, item_st)
             v.text("${key}_d", desc, dim_st)
         }
-        ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
+        ui.kit.badge(mut v, "${key}_b", badge_txt, tone, ui_th)
     }
 }
 
-pub fn draw_appearance(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_appearance(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let gap = if s.compact { 8.0f32 } else { 14.0f32 }
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
 
     v.text("ap_title", "Appearance & Design Tokens", title_st)
-    v.text("ap_sub", "WinRust-inspired multi-style palette switcher, density and corner geometry", dim_st)
+    v.text("ap_sub", "Persists automatically to %LOCALAPPDATA%\\WinBlood\\settings.txt", dim_st)
 
-    ui.kit.section_heading(mut v, "ap_styles_hdr", "Theme Presets", theme)
+    ui.kit.section_heading(mut v, "ap_styles_hdr", "Theme Presets", ui_th)
     v.row("ap_styles_1", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_style_btn(s, theme, mut v, "st_w11d", .Win11Dark)
-        draw_style_btn(s, theme, mut v, "st_w11l", .Win11Light)
-        draw_style_btn(s, theme, mut v, "st_oxid", .Oxid)
+        draw_style_btn(s, ui_th, mut v, "st_w11d", .Win11Dark)
+        draw_style_btn(s, ui_th, mut v, "st_w11l", .Win11Light)
+        draw_style_btn(s, ui_th, mut v, "st_oxid", .Oxid)
     }
     v.row("ap_styles_2", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_style_btn(s, theme, mut v, "st_term", .Terminal)
-        draw_style_btn(s, theme, mut v, "st_ruby", .Ruby)
-        draw_style_btn(s, theme, mut v, "st_lag", .Lagoon)
+        draw_style_btn(s, ui_th, mut v, "st_term", .Terminal)
+        draw_style_btn(s, ui_th, mut v, "st_ruby", .Ruby)
+        draw_style_btn(s, ui_th, mut v, "st_lag", .Lagoon)
     }
 
-    ui.kit.divider_h(mut v, "ap_div1", theme)
-    ui.kit.switch(mut v, "light", "Light theme", s.light, .Theme, theme)
+    ui.kit.divider_h(mut v, "ap_div1", ui_th)
+    ui.kit.switch(mut v, "light", "Light theme", s.light, .Theme, ui_th)
     let check: ui.kit.CheckState = if s.compact { .Checked } else { .Unchecked }
-    ui.kit.checkbox(mut v, "compact", "Compact spacing", check, .Density, theme)
+    ui.kit.checkbox(mut v, "compact", "Compact spacing", check, .Density, ui_th)
 
-    ui.kit.section_heading(mut v, "ap_corner_hdr", "Corner Geometry", theme)
+    ui.kit.section_heading(mut v, "ap_corner_hdr", "Corner Geometry", ui_th)
     v.row("ap_corners", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_corner_btn(s, theme, mut v, "cn_auto", .Auto)
-        draw_corner_btn(s, theme, mut v, "cn_rnd", .Rounded)
-        draw_corner_btn(s, theme, mut v, "cn_shp", .Sharp)
+        draw_corner_btn(s, ui_th, mut v, "cn_auto", .Auto)
+        draw_corner_btn(s, ui_th, mut v, "cn_rnd", .Rounded)
+        draw_corner_btn(s, ui_th, mut v, "cn_shp", .Sharp)
     }
 
-    ui.kit.section_heading(mut v, "ap_swatch_hdr", "Resolved Palette Tokens", theme)
+    ui.kit.section_heading(mut v, "ap_swatch_hdr", "Resolved Palette Tokens", ui_th)
     v.row("ap_swatches", ui.Box { w: .Fill, h: .Hug, gap: gap }) { mut v =>
         draw_swatch(mut v, p, "sw_bg", "BG", p.bg)
         draw_swatch(mut v, p, "sw_surf", "Surface", p.surface)
@@ -688,25 +701,25 @@ pub fn draw_appearance(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.V
 
     ui.kit.button(mut v, "reset", "Restore defaults", ui.kit.ButtonStyle {
         disabled: is_appearance_default(s)
-    }, theme, .Reset)
+    }, ui_th, .Reset)
 }
 
-priv fn draw_style_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, kind: StyleKind) {
-    ui.kit.button(mut v, key, style_label(kind), ui.kit.ButtonStyle {
+priv fn draw_style_btn(s: State, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, kind: theme.StyleId) {
+    ui.kit.button(mut v, key, theme.style_label(kind), ui.kit.ButtonStyle {
         kind: if s.style_kind == kind { .Primary } else { .Secondary }
         size: .Md
         fill: true
-    }, theme, .SetStyle(kind))
+    }, ui_th, .SetStyle(kind))
 }
 
-priv fn draw_corner_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: CornerMode) {
-    ui.kit.button(mut v, key, corner_label(mode), ui.kit.ButtonStyle {
+priv fn draw_corner_btn(s: State, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: theme.CornerMode) {
+    ui.kit.button(mut v, key, theme.corner_label(mode), ui.kit.ButtonStyle {
         kind: if s.corner_mode == mode { .Primary } else { .Secondary }
         size: .Sm
-    }, theme, .SetCorners(mode))
+    }, ui_th, .SetCorners(mode))
 }
 
-priv fn draw_swatch(mut v: ui.View<Msg>, p: Palette, key: str, label: str, hex: u32) {
+priv fn draw_swatch(mut v: ui.View<Msg>, p: theme.Palette, key: str, label: str, hex: u32) {
     let box_st = surface_box_style(mut v, hex, p.line, p.radius, p.corners, 8.0)
     v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
         v.rect("${key}_r", ui.Box { w: .Fill, h: .Fixed { pt: 24.0 }, style: box_st })
@@ -714,65 +727,70 @@ priv fn draw_swatch(mut v: ui.View<Msg>, p: Palette, key: str, label: str, hex: 
     }
 }
 
-pub fn draw_bar_dock(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_bar_dock(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
 
-    v.text("bd_title", "Bar & Dock Configuration", title_st)
-    v.text("bd_sub", "Explorer-coexistent desktop bar preview (SHAppBarMessage + Dynamic Island)", dim_st)
+    v.row("bd_hdr", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("bd_hdr_l", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text("bd_title", "Bar & Dock Configuration", title_st)
+            v.text("bd_sub", "Explorer-coexistent desktop bar (wb-bar.exe · SHAppBarMessage)", dim_st)
+        }
+        ui.kit.button(mut v, "bd_launch_bar", "Launch Live wb-bar.exe", ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, ui_th, .LaunchBar)
+    }
 
-    draw_bar_preview(s, p, theme, mut v, "bd_live")
+    draw_bar_preview(s, p, ui_th, mut v, "bd_live")
 
-    ui.kit.section_heading(mut v, "bd_edge_hdr", "Bar Position", theme)
+    ui.kit.section_heading(mut v, "bd_edge_hdr", "Bar Position", ui_th)
     v.row("bd_edges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_edge_btn(s, theme, mut v, "ed_top", .Top)
-        draw_edge_btn(s, theme, mut v, "ed_bot", .Bottom)
-        draw_edge_btn(s, theme, mut v, "ed_left", .Left)
-        draw_edge_btn(s, theme, mut v, "ed_right", .Right)
-        draw_edge_btn(s, theme, mut v, "ed_dock", .Dock)
+        draw_edge_btn(s, ui_th, mut v, "ed_top", .Top)
+        draw_edge_btn(s, ui_th, mut v, "ed_bot", .Bottom)
+        draw_edge_btn(s, ui_th, mut v, "ed_left", .Left)
+        draw_edge_btn(s, ui_th, mut v, "ed_right", .Right)
+        draw_edge_btn(s, ui_th, mut v, "ed_dock", .Dock)
     }
 
-    ui.kit.section_heading(mut v, "bd_hide_hdr", "Auto-Hide Behavior", theme)
+    ui.kit.section_heading(mut v, "bd_hide_hdr", "Auto-Hide Behavior", ui_th)
     v.row("bd_hides", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-        draw_hide_btn(s, theme, mut v, "ah_off", .Off)
-        draw_hide_btn(s, theme, mut v, "ah_all", .Always)
-        draw_hide_btn(s, theme, mut v, "ah_smt", .Smart)
+        draw_hide_btn(s, ui_th, mut v, "ah_off", .Off)
+        draw_hide_btn(s, ui_th, mut v, "ah_all", .Always)
+        draw_hide_btn(s, ui_th, mut v, "ah_smt", .Smart)
     }
 
-    ui.kit.divider_h(mut v, "bd_div", theme)
-    ui.kit.switch(mut v, "bd_island_sw", "Show Dynamic Island status pill", s.show_island, .ToggleIsland, theme)
-    ui.kit.switch(mut v, "bd_tray_sw", "Show system tray & status badges", s.show_tray, .ToggleTray, theme)
+    ui.kit.divider_h(mut v, "bd_div", ui_th)
+    ui.kit.switch(mut v, "bd_island_sw", "Show Dynamic Island status pill", s.show_island, .ToggleIsland, ui_th)
+    ui.kit.switch(mut v, "bd_tray_sw", "Show system tray & status badges", s.show_tray, .ToggleTray, ui_th)
 }
 
-priv fn draw_edge_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, edge: BarEdge) {
+priv fn draw_edge_btn(s: State, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, edge: BarEdge) {
     ui.kit.button(mut v, key, bar_edge_label(edge), ui.kit.ButtonStyle {
         kind: if s.bar_edge == edge { .Primary } else { .Secondary }
         size: .Sm
-    }, theme, .SetBarEdge(edge))
+    }, ui_th, .SetBarEdge(edge))
 }
 
-priv fn draw_hide_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: AutoHideMode) {
+priv fn draw_hide_btn(s: State, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: AutoHideMode) {
     ui.kit.button(mut v, key, auto_hide_label(mode), ui.kit.ButtonStyle {
         kind: if s.auto_hide == mode { .Primary } else { .Secondary }
         size: .Sm
-    }, theme, .SetAutoHide(mode))
+    }, ui_th, .SetAutoHide(mode))
 }
 
-pub fn draw_about(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+pub fn draw_about(s: State, p: theme.Palette, ui_th: ui.tokens.Theme, mut v: ui.View<Msg>) {
     let title_st = text_style(mut v, p.text, 22.0)
     let dim_st = muted_style(mut v, p.dim)
 
     v.text("ab_title", "About WinBlood", title_st)
     v.text("ab_sub", "Experimental Windows 10/11 x64 desktop environment written in Blood 0.0.25", dim_st)
 
-    ui.kit.card_titled(mut v, "ab_arch", "Architecture & Safety Guarantees", "Designed for standard user accounts", .Default, theme) { mut v =>
-        v.text("ab_a1", "• Pure Blood UI, search catalog and Win32 probes — no native C shims.", dim_st)
-        v.text("ab_a2", "• Local-only search (packages/search) with ${s.catalog.count()} indexed entries.", dim_st)
+    ui.kit.card_titled(mut v, "ab_arch", "Architecture & Safety Guarantees", "Designed for standard user accounts", .Default, ui_th) { mut v =>
+        v.text("ab_a1", "• Pure Blood UI, shared theme/config, app_catalog, and win32_shell — no native C shims.", dim_st)
+        v.text("ab_a2", "• Local-only search (packages/app_catalog) with ${s.catalog.count()} indexed entries.", dim_st)
         v.text("ab_a3", "• Does not replace Explorer, hide the taskbar, or register startup.", dim_st)
         v.row("ab_badges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
-            ui.kit.badge(mut v, "ab_b1", "MIT Licensed", .Neutral, theme)
-            ui.kit.badge(mut v, "ab_b2", "Blood 0.0.25", .Accent, theme)
-            ui.kit.badge(mut v, "ab_b3", "Zero Telemetry", .Ok, theme)
+            ui.kit.badge(mut v, "ab_b1", "MIT Licensed", .Neutral, ui_th)
+            ui.kit.badge(mut v, "ab_b2", "Blood 0.0.25", .Accent, ui_th)
+            ui.kit.badge(mut v, "ab_b3", "Zero Telemetry", .Ok, ui_th)
         }
     }
 }

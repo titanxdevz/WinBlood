@@ -1,13 +1,21 @@
-namespace gallery
+namespace theme
 
 @derive(Copy, Eq)
-pub enum StyleKind {
+pub enum StyleId {
+    Oxid
     Win11Dark
     Win11Light
-    Oxid
     Terminal
     Ruby
     Lagoon
+}
+
+@derive(Copy, Eq)
+pub enum BarEdge {
+    Top
+    Bottom
+    Left
+    Right
 }
 
 @derive(Copy, Eq)
@@ -19,21 +27,21 @@ pub enum CornerMode {
 
 @derive(Copy)
 pub struct Palette {
-    is_light: bool
-    bg: u32
-    surface: u32
-    card: u32
-    line: u32
-    hover: u32
-    active: u32
-    accent: u32
-    text: u32
-    dim: u32
-    good: u32
-    warn: u32
-    bad: u32
-    radius: f32
-    corners: ui.CornerShape
+    pub is_light: bool
+    pub bg: u32
+    pub surface: u32
+    pub card: u32
+    pub line: u32
+    pub hover: u32
+    pub active: u32
+    pub accent: u32
+    pub text: u32
+    pub dim: u32
+    pub good: u32
+    pub warn: u32
+    pub bad: u32
+    pub radius: f32
+    pub corners: ui.CornerShape
 }
 
 pub fn rgba(hex: u32, alpha: f32) -> ui.Color {
@@ -44,15 +52,64 @@ pub fn ui_theme(p: Palette) -> ui.tokens.Theme {
     if p.is_light { .Light } else { .Dark }
 }
 
-pub fn style_label(kind: StyleKind) -> str {
-    match kind {
+pub fn style_label(id: StyleId) -> str {
+    match id {
+        .Oxid => "Oxid"
         .Win11Dark => "Win11 Dark"
         .Win11Light => "Win11 Light"
-        .Oxid => "Oxid"
         .Terminal => "Terminal"
         .Ruby => "Ruby"
         .Lagoon => "Lagoon"
     }
+}
+
+pub fn style_key(id: StyleId) -> str {
+    match id {
+        .Oxid => "oxid"
+        .Win11Dark => "win11_dark"
+        .Win11Light => "win11_light"
+        .Terminal => "terminal"
+        .Ruby => "ruby"
+        .Lagoon => "lagoon"
+    }
+}
+
+pub fn parse_style(raw: str) -> Option<StyleId> {
+    let k = raw.trim().lower()
+    if k == "oxid" { return .Some(.Oxid) }
+    if k == "win11_dark" || k == "win11dark" { return .Some(.Win11Dark) }
+    if k == "win11_light" || k == "win11light" { return .Some(.Win11Light) }
+    if k == "terminal" { return .Some(.Terminal) }
+    if k == "ruby" { return .Some(.Ruby) }
+    if k == "lagoon" { return .Some(.Lagoon) }
+    .None
+}
+
+pub fn edge_label(edge: BarEdge) -> str {
+    match edge {
+        .Top => "Top"
+        .Bottom => "Bottom"
+        .Left => "Left"
+        .Right => "Right"
+    }
+}
+
+pub fn edge_key(edge: BarEdge) -> str {
+    match edge {
+        .Top => "top"
+        .Bottom => "bottom"
+        .Left => "left"
+        .Right => "right"
+    }
+}
+
+pub fn parse_edge(raw: str) -> Option<BarEdge> {
+    let k = raw.trim().lower()
+    if k == "top" { return .Some(.Top) }
+    if k == "bottom" { return .Some(.Bottom) }
+    if k == "left" { return .Some(.Left) }
+    if k == "right" { return .Some(.Right) }
+    .None
 }
 
 pub fn corner_label(mode: CornerMode) -> str {
@@ -63,8 +120,24 @@ pub fn corner_label(mode: CornerMode) -> str {
     }
 }
 
-pub fn palette_for(kind: StyleKind, light_override: bool, corner_override: CornerMode) -> Palette {
-    let effective = if light_override && kind == .Win11Dark { StyleKind.Win11Light } else { kind }
+pub fn corner_key(mode: CornerMode) -> str {
+    match mode {
+        .Auto => "auto"
+        .Rounded => "rounded"
+        .Sharp => "sharp"
+    }
+}
+
+pub fn parse_corner(raw: str) -> Option<CornerMode> {
+    let k = raw.trim().lower()
+    if k == "auto" || k == "style" { return .Some(.Auto) }
+    if k == "rounded" { return .Some(.Rounded) }
+    if k == "sharp" { return .Some(.Sharp) }
+    .None
+}
+
+pub fn palette_for(id: StyleId, light_override: bool, corner_override: CornerMode) -> Palette {
+    let effective = if light_override && id == .Win11Dark { StyleId.Win11Light } else { id }
     let base = match effective {
         .Win11Dark => Palette {
             is_light: false
@@ -182,4 +255,15 @@ pub fn palette_for(kind: StyleKind, light_override: bool, corner_override: Corne
             base
         }
     }
+}
+
+test "palette_for resolves styles and corner overrides" {
+    let oxid = palette_for(.Oxid, false, .Auto)
+    assert !oxid.is_light
+    assert oxid.radius == 14.0
+    let sharp = palette_for(.Win11Light, false, .Sharp)
+    assert sharp.is_light
+    assert sharp.radius == 0.0
+    let flipped = palette_for(.Win11Dark, true, .Auto)
+    assert flipped.is_light
 }

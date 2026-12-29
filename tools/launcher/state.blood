@@ -1,0 +1,276 @@
+namespace launcher
+
+@derive(Copy, Eq)
+pub enum ResultKind {
+    Calc
+    Command
+    App
+}
+
+pub struct ResultItem {
+    pub kind: ResultKind
+    pub title: str
+    pub subtitle: str
+    pub badge: str
+    pub target: str
+    pub args: str
+}
+
+struct QuickCmd {
+    key: str
+    title: str
+    subtitle: str
+    target: str
+    args: str
+}
+
+pub struct State {
+    pub cfg: theme.Config
+    pub catalog: app_catalog.AppCatalog
+    pub cmd_catalog: search.Catalog
+    pub query: str
+    pub results: Vec<ResultItem>
+    pub selected: u64
+    pub status_msg: str
+}
+
+pub enum Msg {
+    QueryChanged(str)
+    ClearQuery
+    MoveSelection(i32)
+    SelectIndex(u64)
+    ActivateSelected
+    ActivateIndex(u64)
+    Close
+}
+
+fn quick_commands() -> Vec<QuickCmd> {
+    let list = Vec.new<QuickCmd>()
+    list.push(QuickCmd {
+        key: "settings"
+        title: "settings"
+        subtitle: "Open WinBlood Control Center & Settings"
+        target: "gallery.exe"
+        args: ""
+    })
+    list.push(QuickCmd {
+        key: "bar"
+        title: "bar"
+        subtitle: "Launch WinBlood Bar (wb-bar.exe)"
+        target: "wb-bar.exe"
+        args: ""
+    })
+    list.push(QuickCmd {
+        key: "find"
+        title: "find"
+        subtitle: "Launch WinBlood Find (wb-find.exe)"
+        target: "wb-find.exe"
+        args: ""
+    })
+    list.push(QuickCmd {
+        key: "exit"
+        title: "exit"
+        subtitle: "Close WinBlood Launcher"
+        target: "__exit__"
+        args: ""
+    })
+    move list
+}
+
+fn build_cmd_catalog() -> search.Catalog {
+    let cat = search.Catalog.new()
+    let cmds = quick_commands()
+    for c in cmds {
+        search.Catalog.add(mut cat, c.key)
+    }
+    move cat
+}
+
+fn category_label(kind: app_catalog.EntryKind) -> str {
+    match kind {
+        .Builtin => "WinBlood"
+        .Utility => "Utility"
+        .StartMenu => "Start Menu"
+        .Desktop => "Desktop"
+    }
+}
+
+pub fn build_results(s: State) -> Vec<ResultItem> {
+    let out = Vec.new<ResultItem>()
+    let q = s.query.trim()
+
+    if eval_calc(q) is .Some(res) {
+        out.push(ResultItem {
+            kind: .Calc
+            title: "= ${res.formatted}"
+            subtitle: "Calculator · ${res.expr} (Enter to open Calculator)"
+            badge: "Calc"
+            target: "calc.exe"
+            args: ""
+        })
+    }
+
+    let cmds = quick_commands()
+    if q.is_empty() {
+        for c in cmds {
+            out.push(ResultItem {
+                kind: .Command
+                title: c.title.clone()
+                subtitle: c.subtitle.clone()
+                badge: "Cmd"
+                target: c.target.clone()
+                args: c.args.clone()
+            })
+        }
+        let suggested = app_catalog.AppCatalog.query(s.catalog, "a", 6)
+        for hit in suggested {
+            out.push(ResultItem {
+                kind: .App
+                title: hit.name.clone()
+                subtitle: "${category_label(hit.kind)} · ${hit.target}"
+                badge: "App"
+                target: hit.target.clone()
+                args: hit.args.clone()
+            })
+        }
+        return move out
+    }
+
+    let cmd_hits = s.cmd_catalog.lookup(q, 4)
+    for hit in cmd_hits {
+        let name = s.cmd_catalog.name(hit.index)
+        for c in cmds {
+            if c.key == name {
+                out.push(ResultItem {
+                    kind: .Command
+                    title: c.title.clone()
+                    subtitle: c.subtitle.clone()
+                    badge: "Cmd"
+                    target: c.target.clone()
+                    args: c.args.clone()
+                })
+                break
+            }
+        }
+    }
+
+    let app_hits = app_catalog.AppCatalog.query(s.catalog, q, 8)
+    for hit in app_hits {
+        out.push(ResultItem {
+            kind: .App
+            title: hit.name.clone()
+            subtitle: "${category_label(hit.kind)} · ${hit.target}"
+            badge: hit.tier_label.clone()
+            target: hit.target.clone()
+            args: hit.args.clone()
+        })
+    }
+
+    move out
+}
+
+pub fn State.with_parts(cfg: theme.Config, catalog: app_catalog.AppCatalog) -> State {
+    let s = State {
+        cfg: cfg
+        catalog: move catalog
+        cmd_catalog: build_cmd_catalog()
+        query: ""
+        results: Vec.new<ResultItem>()
+        selected: 0
+        status_msg: ""
+    }
+    s.results = build_results(s)
+    move s
+}
+
+pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
+    let cfg = theme.load_config()
+    let cat = app_catalog.AppCatalog.build()
+    State.with_parts(cfg, move cat)
+}
+
+fn execute_item(item: ResultItem) -> bool {
+    if item.target == "__exit__" {
+        return true
+    }
+    let _ = win32_shell.launch(item.target, item.args)
+    true
+}
+
+pub fn change(mut s: State, move msg: Msg) -> bool {
+    match msg {
+        .QueryChanged(text) => {
+            s.query = move text
+            s.results = build_results(s)
+            s.selected = 0
+            s.status_msg = ""
+            false
+        }
+        .ClearQuery => {
+            s.query = ""
+            s.results = build_results(s)
+            s.selected = 0
+            s.status_msg = ""
+            false
+        }
+        .MoveSelection(delta) => {
+            let count = s.results.len()
+            if count == 0 {
+                s.selected = 0
+                return false
+            }
+            if delta < 0 {
+                if s.selected == 0 { s.selected = count - 1 }
+                else { s.selected -= 1 }
+            } else if delta > 0 {
+                if s.selected + 1 >= count { s.selected = 0 }
+                else { s.selected += 1 }
+            }
+            false
+        }
+        .SelectIndex(idx) => {
+            if idx < s.results.len() { s.selected = idx }
+            false
+        }
+        .ActivateSelected => {
+            if s.results.is_empty() {
+                s.status_msg = "No matching command or app"
+                return false
+            }
+            let idx = if s.selected < s.results.len() { s.selected } else { 0 }
+            execute_item(s.results[idx])
+        }
+        .ActivateIndex(idx) => {
+            if idx >= s.results.len() { return false }
+            execute_item(s.results[idx])
+        }
+        .Close => true
+    }
+}
+
+test "launcher resolves calculator, quick commands, and app_catalog matches" {
+    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+    assert !s.results.is_empty()
+
+    let quit1 = change(mut s, .QueryChanged("= 6 * 7"))
+    assert !quit1
+    assert !s.results.is_empty()
+    assert s.results[0].kind == .Calc
+    assert s.results[0].title == "= 42"
+
+    let quit2 = change(mut s, .QueryChanged("bar"))
+    assert !quit2
+    assert !s.results.is_empty()
+    assert s.results[0].kind == .Command
+    assert s.results[0].target == "wb-bar.exe"
+
+    let quit3 = change(mut s, .QueryChanged("notepad"))
+    assert !quit3
+    assert !s.results.is_empty()
+    assert s.results[0].kind == .App
+    assert s.results[0].target == "notepad.exe"
+
+    let quit4 = change(mut s, .QueryChanged("exit"))
+    assert !quit4
+    assert change(mut s, .ActivateSelected)
+}

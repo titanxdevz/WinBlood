@@ -1,0 +1,242 @@
+namespace bar
+
+pub const BAR_TITLE: str = "WinBlood · Bar"
+
+@derive(Copy, Eq)
+pub enum Flyout {
+    None
+    Start
+    Quick
+}
+
+@derive(Eq)
+pub enum Msg {
+    Tick
+    ToggleFlyout(Flyout)
+    CloseFlyout
+    ToggleIsland
+    QueryChanged(str)
+    ClearQuery
+    LaunchApp(str, str)
+    FocusWindow(u64)
+    SetTheme(theme.StyleId)
+    ToggleLight
+    LaunchControlCenter
+    LaunchSpotlight
+    Quit
+}
+
+pub struct State {
+    pub cfg: theme.Config
+    pub hwnd: u64 = 0
+    pub bar_reserved: bool = false
+    pub clock: str = "00:00"
+    pub flyout: Flyout = .None
+    pub island_expanded: bool = false
+    pub query: str = ""
+    pub status_msg: str = ""
+    pub windows: Vec<win32_shell.WindowInfo>
+    pub catalog: app_catalog.AppCatalog
+    pub hits: Vec<app_catalog.AppHit>
+}
+
+pub fn clamped_bar_height(cfg: theme.Config) -> i32 {
+    if cfg.bar_height >= 36 && cfg.bar_height <= 64 {
+        cfg.bar_height
+    } else {
+        40
+    }
+}
+
+pub fn edge_to_abe(edge: theme.BarEdge) -> u32 {
+    match edge {
+        .Top => win32_shell.ABE_TOP
+        _ => win32_shell.ABE_BOTTOM
+    }
+}
+
+pub fn bar_origin_y(scr: win32_shell.ScreenSize, edge: theme.BarEdge, bar_h: i32) -> f32 {
+    match edge {
+        .Top => 0.0
+        _ => if scr.height > bar_h { (scr.height - bar_h).to_f32() } else { 0.0 }
+    }
+}
+
+pub fn truncate_label(text: str, max_bytes: u64) -> str {
+    if text.len() <= max_bytes {
+        return text.clone()
+    }
+    let end = max_bytes
+    while end > 0 && (text.byte(end) & 0xC0) == 0x80 {
+        end -= 1
+    }
+    if end == 0 {
+        return text.clone()
+    }
+    text[0..end].clone() + "..."
+}
+
+pub fn filter_taskbar_windows(all: Vec<win32_shell.WindowInfo>) -> Vec<win32_shell.WindowInfo> {
+    let out = Vec.new<win32_shell.WindowInfo>()
+    for w in all {
+        let t = w.title.trim()
+        if t.is_empty() || t == BAR_TITLE {
+            continue
+        }
+        out.push(win32_shell.WindowInfo { hwnd: w.hwnd, title: t })
+        if out.len() >= 5 {
+            break
+        }
+    }
+    move out
+}
+
+pub fn query_start_hits(cat: app_catalog.AppCatalog, query: str) -> Vec<app_catalog.AppHit> {
+    let q = query.trim()
+    let eff = if q.is_empty() { "a" } else { q }
+    cat.query(eff, 5)
+}
+
+pub fn State.with_parts(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State {
+    let hits = query_start_hits(cat, "")
+    State {
+        cfg: cfg
+        clock: win32_shell.local_clock_str()
+        windows: filter_taskbar_windows(win32_shell.list_visible_windows())
+        catalog: move cat
+        hits: move hits
+    }
+}
+
+pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
+    let cfg = theme.load_config()
+    let cat = app_catalog.AppCatalog.build()
+    State.with_parts(cfg, move cat)
+}
+
+pub fn apply_change(mut s: State, move msg: Msg) -> bool {
+    match move msg {
+        .Tick => {
+            s.clock = win32_shell.local_clock_str()
+            let all = win32_shell.list_visible_windows()
+            if s.hwnd == 0 {
+                for w in all {
+                    if w.title == BAR_TITLE {
+                        s.hwnd = w.hwnd
+                        break
+                    }
+                }
+            }
+            if s.hwnd != 0 && !s.bar_reserved {
+                let h = clamped_bar_height(s.cfg)
+                let _ = win32_shell.reserve_bar(s.hwnd, edge_to_abe(s.cfg.bar_edge), h)
+                s.bar_reserved = true
+            }
+            s.windows = filter_taskbar_windows(move all)
+            false
+        }
+        .ToggleFlyout(target) => {
+            if s.flyout == target {
+                s.flyout = .None
+            } else {
+                s.flyout = target
+                if target == .Start {
+                    s.hits = query_start_hits(s.catalog, s.query)
+                }
+            }
+            false
+        }
+        .CloseFlyout => {
+            s.flyout = .None
+            false
+        }
+        .ToggleIsland => {
+            s.island_expanded = !s.island_expanded
+            false
+        }
+        .QueryChanged(text) => {
+            s.query = move text
+            s.hits = query_start_hits(s.catalog, s.query)
+            false
+        }
+        .ClearQuery => {
+            s.query = ""
+            s.hits = query_start_hits(s.catalog, "")
+            false
+        }
+        .LaunchApp(target, args) => {
+            let ok = win32_shell.launch(target, args)
+            s.status_msg = if ok { "Launched" } else { "Launch failed" }
+            s.flyout = .None
+            false
+        }
+        .FocusWindow(hwnd) => {
+            let _ = win32_shell.focus_window(hwnd)
+            false
+        }
+        .SetTheme(style) => {
+            s.cfg.style = style
+            s.cfg.light_override = style == .Win11Light
+            let saved = provide { std.sys.SystemFs, std.sys.SystemEnv } {
+                theme.save_config(s.cfg)
+            }
+            s.status_msg = if saved { "Theme saved" } else { "Theme applied" }
+            false
+        }
+        .ToggleLight => {
+            s.cfg.light_override = !s.cfg.light_override
+            let saved = provide { std.sys.SystemFs, std.sys.SystemEnv } {
+                theme.save_config(s.cfg)
+            }
+            s.status_msg = if saved { "Theme saved" } else { "Theme applied" }
+            false
+        }
+        .LaunchControlCenter => {
+            let ok = win32_shell.launch("gallery.exe", "")
+            s.status_msg = if ok { "Control Center" } else { "gallery.exe not found" }
+            s.flyout = .None
+            false
+        }
+        .LaunchSpotlight => {
+            let ok = win32_shell.launch("wb-launcher.exe", "")
+            s.status_msg = if ok { "Spotlight" } else { "wb-launcher.exe not found" }
+            s.flyout = .None
+            false
+        }
+        .Quit => {
+            if s.bar_reserved && s.hwnd != 0 {
+                let _ = win32_shell.release_bar(s.hwnd)
+                s.bar_reserved = false
+            }
+            true
+        }
+    }
+}
+
+test "bar flyout and island toggles cleanly" {
+    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+    assert s.flyout == .None
+    assert !s.island_expanded
+    let quit1 = apply_change(mut s, .ToggleFlyout(.Start))
+    assert !quit1 && s.flyout == .Start
+    let _ = apply_change(mut s, .ToggleFlyout(.Start))
+    assert s.flyout == .None
+    let _ = apply_change(mut s, .ToggleFlyout(.Quick))
+    assert s.flyout == .Quick
+    let _ = apply_change(mut s, .ToggleIsland)
+    assert s.island_expanded
+    let quit2 = apply_change(mut s, .Quit)
+    assert quit2
+}
+
+test "bar start query filters builtin catalog and origin honors BarEdge" {
+    let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
+    let _ = apply_change(mut s, .QueryChanged("notepad"))
+    assert !s.hits.is_empty()
+    assert s.hits[0].name == "Notepad"
+
+    let scr = win32_shell.ScreenSize { width: 1920, height: 1080 }
+    assert bar_origin_y(scr, .Top, 40) == 0.0
+    assert bar_origin_y(scr, .Bottom, 40) == 1040.0
+    assert filter_taskbar_windows(Vec.new<win32_shell.WindowInfo>()).is_empty()
+}

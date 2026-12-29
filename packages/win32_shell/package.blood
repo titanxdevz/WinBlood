@@ -1,0 +1,20 @@
+Package {
+    name: "win32_shell"
+    caps: []
+    deps: [Dep { name: "win" }]
+    ffi: Ffi {
+        symbols: [
+            "SHAppBarMessage",
+            "ShellExecuteW",
+            "GetSystemMetrics",
+            "GetLocalTime",
+            "GetTopWindow",
+            "GetWindow",
+            "GetWindowTextW",
+            "IsWindowVisible",
+            "SetForegroundWindow",
+            "ShowWindow"
+        ]
+        windows: Link { libs: ["kernel32", "user32", "shell32"] }
+    }
+}

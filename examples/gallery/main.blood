@@ -1,54 +1,65 @@
 namespace gallery
 
 fn draw(s: State, mut v: ui.View<Msg>) {
-    let p = palette_for(s.style_kind, s.light, s.corner_mode)
-    let theme = ui_theme(p)
+    let p = theme.palette_for(s.style_kind, s.light, s.corner_mode)
+    let ui_th = theme.ui_theme(p)
     let gap = if s.compact { 8.0f32 } else { 14.0f32 }
     let pad = if s.compact { 12.0f32 } else { 18.0f32 }
 
     let root_st = v.style(ui.Style {
-        bg: .Some(rgba(p.bg, 1.0))
+        bg: .Some(theme.rgba(p.bg, 1.0))
         pad: ui.Insets.all(pad)
     })
     let content_st = v.style(ui.Style {
-        bg: .Some(rgba(p.bg, 1.0))
+        bg: .Some(theme.rgba(p.bg, 1.0))
         pad: ui.Insets.all(4.0)
     })
 
     v.col("gallery", ui.Box { w: .Fill, h: .Fill, gap: gap, style: root_st }) { mut v =>
         if s.bar_edge == .Top {
-            draw_bar_preview(s, p, theme, mut v, "shell_top")
+            draw_bar_preview(s, p, ui_th, mut v, "shell_top")
         }
 
         v.row("shell_body", ui.Box { w: .Fill, h: .Fill, gap: gap }) { mut v =>
-            draw_sidebar(s, p, theme, mut v)
+            draw_sidebar(s, p, ui_th, mut v)
             v.scroll("main_scroll", ui.Box { w: .Fill, h: .Fill, gap: gap, style: content_st }) { mut v =>
                 match s.page {
-                    .Onboarding => draw_onboarding(s, p, theme, mut v)
-                    .Sandbox => draw_sandbox(s, p, theme, mut v)
-                    .Overview => draw_overview(s, p, theme, mut v)
-                    .Launcher => draw_launcher(s, p, theme, mut v)
-                    .Setup => draw_setup(s, p, theme, mut v)
-                    .Appearance => draw_appearance(s, p, theme, mut v)
-                    .BarDock => draw_bar_dock(s, p, theme, mut v)
-                    .About => draw_about(s, p, theme, mut v)
+                    .Onboarding => draw_onboarding(s, p, ui_th, mut v)
+                    .Sandbox => draw_sandbox(s, p, ui_th, mut v)
+                    .Overview => draw_overview(s, p, ui_th, mut v)
+                    .Launcher => draw_launcher(s, p, ui_th, mut v)
+                    .Setup => draw_setup(s, p, ui_th, mut v)
+                    .Appearance => draw_appearance(s, p, ui_th, mut v)
+                    .BarDock => draw_bar_dock(s, p, ui_th, mut v)
+                    .About => draw_about(s, p, ui_th, mut v)
                 }
             }
         }
 
         if s.bar_edge != .Top {
-            draw_bar_preview(s, p, theme, mut v, "shell_bottom")
+            draw_bar_preview(s, p, ui_th, mut v, "shell_bottom")
         }
     }
 }
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let persist = should_persist_config(msg)
     change(mut s, move msg)
+    if persist {
+        provide { std.sys.SystemFs, std.sys.SystemEnv } {
+            let _ = theme.save_config(to_theme_config(s))
+        }
+    }
     move cmds
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("WinBlood · Desktop & Onboarding", 1040.0, 700.0, State.new(), draw, on) }
+    let initial = provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let cfg = theme.load_config()
+        let cat = app_catalog.AppCatalog.build()
+        State.from_host(cfg, move cat)
+    }
+    provide { ui.WindowHost } { ui.run("WinBlood · Desktop & Onboarding", 1040.0, 700.0, move initial, draw, on) }
 }
 
 test "changing appearance preserves density until reset" {
@@ -62,9 +73,9 @@ test "changing appearance preserves density until reset" {
 }
 
 test "style presets and corner overrides resolve distinct palettes" {
-    let oxid = palette_for(.Oxid, false, .Auto)
-    let term = palette_for(.Terminal, false, .Auto)
-    let sharp_oxid = palette_for(.Oxid, false, .Sharp)
+    let oxid = theme.palette_for(.Oxid, false, .Auto)
+    let term = theme.palette_for(.Terminal, false, .Auto)
+    let sharp_oxid = theme.palette_for(.Oxid, false, .Sharp)
     assert oxid.accent != term.accent
     assert term.radius == 0.0
     assert sharp_oxid.radius == 0.0
@@ -72,10 +83,10 @@ test "style presets and corner overrides resolve distinct palettes" {
 }
 
 test "search catalog integration returns ranked local matches" {
-    let cat = AppCatalog.build()
+    let cat = app_catalog.AppCatalog.with_builtins()
     let hits = cat.query("find", 5)
     assert !hits.is_empty()
-    assert hits[0].title == "wb-find"
+    assert hits[0].name == "wb-find"
     let empty_hits = cat.query("   ", 5)
     assert empty_hits.is_empty()
 }

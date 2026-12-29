@@ -41,8 +41,9 @@ function Get-ShortcutPaths {
     $desktop = [Environment]::GetFolderPath('Desktop')
     $startMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'WinBlood'
     return @{
-        Desktop      = (Join-Path $desktop 'WinBlood.lnk')
+        DesktopDir   = $desktop
         StartMenuDir = $startMenuDir
+        Desktop      = (Join-Path $desktop 'WinBlood.lnk')
         StartMenu    = (Join-Path $startMenuDir 'WinBlood.lnk')
     }
 }
@@ -71,9 +72,13 @@ function New-WinBloodShortcut {
 
 function Remove-WinBloodShortcuts {
     $paths = Get-ShortcutPaths
-    foreach ($lnk in @($paths.Desktop, $paths.StartMenu)) {
-        if (Test-Path $lnk) {
-            Remove-Item -Path $lnk -Force -ErrorAction SilentlyContinue
+    $names = @('WinBlood.lnk', 'WinBlood Bar.lnk', 'WinBlood Launcher.lnk')
+    foreach ($name in $names) {
+        foreach ($dir in @($paths.DesktopDir, $paths.StartMenuDir)) {
+            $lnk = Join-Path $dir $name
+            if (Test-Path $lnk) {
+                Remove-Item -Path $lnk -Force -ErrorAction SilentlyContinue
+            }
         }
     }
     if (Test-Path $paths.StartMenuDir) {
@@ -255,6 +260,7 @@ if ($Uninstall) {
 }
 
 $executables = @('wb-find.exe', 'winprobe.exe', 'gallery.exe')
+$optionalExecutables = @('wb-bar.exe', 'wb-launcher.exe')
 $docs = @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'WinBlood-Checksums.txt')
 
 foreach ($exe in $executables) {
@@ -282,20 +288,34 @@ if (Test-Path $checksumFile) {
 
 New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 
-foreach ($item in ($executables + $docs)) {
-    $src = Join-Path $SourceDir $item
-    if (Test-Path $src) {
-        Copy-Item -Path $src -Destination (Join-Path $InstallDir $item) -Force
+$resolvedSourceDir = [System.IO.Path]::GetFullPath($SourceDir).TrimEnd('\')
+$resolvedInstallDir = [System.IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+
+if ($resolvedSourceDir -ine $resolvedInstallDir) {
+    foreach ($item in ($executables + $optionalExecutables + $docs)) {
+        $src = Join-Path $SourceDir $item
+        if (Test-Path $src) {
+            Copy-Item -Path $src -Destination (Join-Path $InstallDir $item) -Force
+        }
     }
 }
 
 Update-UserPath -Directory $InstallDir
 
 if ($CreateShortcuts) {
-    $galleryPath = Join-Path $InstallDir 'gallery.exe'
     $paths = Get-ShortcutPaths
-    New-WinBloodShortcut -ShortcutPath $paths.Desktop -TargetPath $galleryPath -WorkingDirectory $InstallDir
-    New-WinBloodShortcut -ShortcutPath $paths.StartMenu -TargetPath $galleryPath -WorkingDirectory $InstallDir
+    $shortcutSpecs = @(
+        @{ Name = 'WinBlood.lnk'; Exe = 'gallery.exe'; Desc = 'WinBlood Control Center' },
+        @{ Name = 'WinBlood Bar.lnk'; Exe = 'wb-bar.exe'; Desc = 'WinBlood Desktop Bar' },
+        @{ Name = 'WinBlood Launcher.lnk'; Exe = 'wb-launcher.exe'; Desc = 'WinBlood App Launcher' }
+    )
+    foreach ($spec in $shortcutSpecs) {
+        $exePath = Join-Path $InstallDir $spec.Exe
+        if (Test-Path $exePath) {
+            New-WinBloodShortcut -ShortcutPath (Join-Path $paths.DesktopDir $spec.Name) -TargetPath $exePath -WorkingDirectory $InstallDir -Description $spec.Desc
+            New-WinBloodShortcut -ShortcutPath (Join-Path $paths.StartMenuDir $spec.Name) -TargetPath $exePath -WorkingDirectory $InstallDir -Description $spec.Desc
+        }
+    }
     Write-Host 'Created Desktop and Start Menu shortcuts for WinBlood.'
 }
 

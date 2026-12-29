@@ -55,8 +55,8 @@ pub enum Msg {
     Density
     Reset
     Nav(Page)
-    SetStyle(StyleKind)
-    SetCorners(CornerMode)
+    SetStyle(theme.StyleId)
+    SetCorners(theme.CornerMode)
     QueryChanged(str)
     ClearQuery
     SelectHit(u64)
@@ -82,14 +82,17 @@ pub enum Msg {
     ToggleWinProbe
     ToggleWinNotes
     TogglePowerConfirm
+    LaunchBar
+    LaunchSpotlight
+    LaunchApp(str, str)
 }
 
 pub struct State {
     pub light: bool = false
     pub compact: bool = false
     pub page: Page = .Onboarding
-    pub style_kind: StyleKind = .Win11Dark
-    pub corner_mode: CornerMode = .Auto
+    pub style_kind: theme.StyleId = .Win11Dark
+    pub corner_mode: theme.CornerMode = .Auto
     pub query: str = ""
     pub selected_hit: u64 = 0
     pub setup_preset: SetupPreset = .Balanced
@@ -111,11 +114,54 @@ pub struct State {
     pub win_probe_open: bool = true
     pub win_notes_open: bool = false
     pub power_confirm: bool = false
-    pub catalog: AppCatalog = AppCatalog.build()
+    pub catalog: app_catalog.AppCatalog = app_catalog.AppCatalog.with_builtins()
 }
 
 pub fn State.new() -> State {
     State {}
+}
+
+pub fn State.from_host(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State {
+    State {
+        light: cfg.light_override || cfg.style == .Win11Light
+        compact: cfg.compact
+        style_kind: cfg.style
+        corner_mode: cfg.corner_mode
+        bar_edge: from_theme_edge(cfg.bar_edge)
+        show_island: cfg.show_island
+        catalog: move cat
+    }
+}
+
+pub fn from_theme_edge(edge: theme.BarEdge) -> BarEdge {
+    match edge {
+        .Top => .Top
+        .Bottom => .Bottom
+        .Left => .Left
+        .Right => .Right
+    }
+}
+
+pub fn to_theme_edge(edge: BarEdge) -> theme.BarEdge {
+    match edge {
+        .Top => .Top
+        .Bottom => .Bottom
+        .Left => .Left
+        .Right => .Right
+        .Dock => .Bottom
+    }
+}
+
+pub fn to_theme_config(s: State) -> theme.Config {
+    theme.Config {
+        style: s.style_kind
+        bar_edge: to_theme_edge(s.bar_edge)
+        corner_mode: s.corner_mode
+        light_override: s.light
+        compact: s.compact
+        show_island: s.show_island
+        bar_height: 40
+    }
 }
 
 pub fn page_title(page: Page) -> str {
@@ -167,6 +213,19 @@ pub fn auto_hide_label(mode: AutoHideMode) -> str {
 
 pub fn is_appearance_default(s: State) -> bool {
     !s.light && !s.compact && s.style_kind == .Win11Dark && s.corner_mode == .Auto
+}
+
+pub fn should_persist_config(msg: Msg) -> bool {
+    match msg {
+        .Theme => true
+        .Density => true
+        .Reset => true
+        .SetStyle(_) => true
+        .SetCorners(_) => true
+        .SetBarEdge(_) => true
+        .ToggleIsland => true
+        _ => false
+    }
 }
 
 pub fn change(mut s: State, move msg: Msg) {
@@ -233,5 +292,12 @@ pub fn change(mut s: State, move msg: Msg) {
         .ToggleWinProbe => s.win_probe_open = !s.win_probe_open
         .ToggleWinNotes => s.win_notes_open = !s.win_notes_open
         .TogglePowerConfirm => s.power_confirm = !s.power_confirm
+        .LaunchBar => { let _ = win32_shell.launch("wb-bar.exe", "") }
+        .LaunchSpotlight => { let _ = win32_shell.launch("wb-launcher.exe", "") }
+        .LaunchApp(target, args) => {
+            if !target.is_empty() {
+                let _ = win32_shell.launch(target, args)
+            }
+        }
     }
 }

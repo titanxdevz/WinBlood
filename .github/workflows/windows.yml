@@ -37,6 +37,8 @@ jobs:
           blood build winprobe.main --frozen -o winprobe.exe || exit /b 1
           blood build gallery.main --frozen -o gallery.exe || exit /b 1
           blood build find.main --frozen -o wb-find.exe || exit /b 1
+          blood build bar.main --frozen -o wb-bar.exe || exit /b 1
+          blood build launcher.main --frozen -o wb-launcher.exe || exit /b 1
           git diff --exit-code -- package.lock || exit /b 1
       - name: Exercise Win32 and directory search
         shell: pwsh
@@ -48,7 +50,7 @@ jobs:
       - name: Collect experimental Windows builds
         shell: pwsh
         run: |
-          $files = 'winprobe.exe', 'gallery.exe', 'wb-find.exe'
+          $files = 'winprobe.exe', 'gallery.exe', 'wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe'
           New-Item -ItemType Directory -Path out | Out-Null
           # Match the largest ICO image against the embedded PE resource.
           $ico = [IO.File]::ReadAllBytes((Resolve-Path examples/gallery/WinBlood.ico).Path)
@@ -137,6 +139,8 @@ jobs:
             'out/WinBlood-Setup-x64.exe',
             'out/WinBlood-win-x64.zip',
             'out/wb-find.exe',
+            'out/wb-bar.exe',
+            'out/wb-launcher.exe',
             'out/winprobe.exe',
             'out/gallery.exe',
             'out/WinBlood-Checksums.txt',
