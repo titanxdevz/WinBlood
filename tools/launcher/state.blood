@@ -27,6 +27,7 @@ struct QuickCmd {
 pub struct State {
     pub cfg: theme.Config
     pub catalog: app_catalog.AppCatalog
+    pub pins: app_catalog.Pins
     pub files: file_index.Index
     pub cmd_catalog: search.Catalog
     pub query: str
@@ -131,6 +132,17 @@ pub fn build_results(s: State) -> Vec<ResultItem> {
 
     let cmds = quick_commands()
     if q.is_empty() {
+        let pinned = s.catalog.pinned(s.pins)
+        for app in pinned {
+            out.push(ResultItem {
+                kind: .App
+                title: app.name.clone()
+                subtitle: app.target.clone()
+                badge: "Pinned"
+                target: app.target.clone()
+                args: app.args.clone()
+            })
+        }
         for c in cmds {
             out.push(ResultItem {
                 kind: .Command
@@ -141,6 +153,7 @@ pub fn build_results(s: State) -> Vec<ResultItem> {
                 args: c.args.clone()
             })
         }
+        if !pinned.is_empty() { return move out }
         let suggested = app_catalog.AppCatalog.query(s.catalog, "a", 6)
         for hit in suggested {
             out.push(ResultItem {
@@ -193,6 +206,7 @@ pub fn State.with_parts(cfg: theme.Config, move catalog: app_catalog.AppCatalog)
         cfg: cfg
         catalog: move catalog
         files: file_index.empty()
+        pins: app_catalog.Pins.empty()
         cmd_catalog: build_cmd_catalog()
         query: ""
         results: Vec.new<ResultItem>()
@@ -208,6 +222,8 @@ pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
     let cat = app_catalog.AppCatalog.build()
     let state = State.with_parts(cfg, move cat)
     state.files = file_index.load()
+    state.pins = app_catalog.Pins.load()
+    state.results = build_results(state)
     move state
 }
 

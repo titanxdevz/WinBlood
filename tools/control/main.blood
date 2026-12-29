@@ -5,12 +5,24 @@ enum Page { Home, Apps, Files, Windows, Tasks, Drives, Appearance, Settings }
 
 enum Msg {
     Visit(Page)
+    Desktop
+    Volume(u64)
+    Hidden
+    SelectFile(str,str)
+    EditName(str)
+    NewFolder
+    CancelFile
+    ApplyFile(bool)
+    Pin(str)
     Open(str)
+    Preview(str)
     Browse(str)
     Up
     Refresh
     IndexFiles
+    CancelIndex
     ClearIndex
+    Snap(u64,bool)
     Focus(u64)
     Style(theme.StyleId)
     Edge(theme.BarEdge)
@@ -24,6 +36,13 @@ struct State {
     page: Page = .Home
     status: str = ""
     path: str
+    editing: bool = false
+    hidden: bool = false
+    edit_name: str = ""
+    source: str = ""
+    power: str = ""
+    scan: str = ""
+    scanning: bool = false
     home: str
     filter: str = ""
     resources: str = ""
@@ -31,6 +50,7 @@ struct State {
     tasks: Vec<win32_shell.Task>
     volumes: Vec<win32_shell.Volume>
     windows: Vec<win32_shell.WindowInfo>
+    pins: app_catalog.Pins
     apps: app_catalog.AppCatalog
 }
 
@@ -61,6 +81,29 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
             }
         }
         .Filter(text) => s.filter = move text
+        .Preview(target) => {
+            if !win32_shell.launch("wb-control.exe","--view \"${target}\"") { s.status = "Could not start the photo viewer." }
+        }
+        .Desktop => {
+            if win32_shell.desktop_folder() is .Some(path) { browse(mut s,path) }
+            else { s.status = "Windows could not locate the desktop." }
+        }
+        .Volume(action) => if !win32_shell.volume(action) { s.status = "The Windows volume command was unavailable." }
+        .Hidden => s.hidden = !s.hidden
+        .NewFolder => { clear_selection(mut s); s.editing = true }
+        .SelectFile(path,name) => {
+            s.editing = true
+            s.source = move path
+            s.edit_name = move name
+        }
+        .EditName(name) => s.edit_name = move name
+        .ApplyFile(relocate) => finish_edit(mut s,relocate)
+        .CancelFile => clear_selection(mut s)
+        .Pin(target) => {
+            if !s.pins.toggle(target) { s.status = "Pin up to 12 apps." }
+            else if !s.pins.save() { s.pins = app_catalog.Pins.load(); s.status = "Unable to save pinned apps." }
+            else { s.status = "Saved. Open Search to see your pins." }
+        }
         .Open(target) => if !win32_shell.launch(target, "") { s.status = "Windows could not open this item." }
         .Browse(path) => browse(mut s, path)
         .Up => {
@@ -70,8 +113,16 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
         .IndexFiles => {
             s.status = if win32_shell.launch("wb-find.exe","--index") { "Indexing requested. Reopen search after it finishes." } else { "Could not start indexing." }
         }
+        .CancelIndex => {
+            s.status = if win32_shell.indexing() && file_index.cancel() { "Stop requested." } else { "No active scan to stop." }
+        }
         .ClearIndex => {
-            s.status = if file_index.clear() { "Index removed. Reopen search." } else { "Could not remove index." }
+            let token = win32_shell.acquire_index()
+            if token == 0 { s.status = "Wait for the active scan to finish." }
+            else {
+                s.status = if file_index.clear() { "Index removed. Reopen search." } else { "Could not remove index." }
+                win32_shell.release_index(token)
+            }
         }
         .Refresh => {
             if s.page == .Files {
@@ -79,6 +130,9 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
                 browse(mut s, path)
             }
             if s.page == .Apps { s.apps = app_catalog.AppCatalog.build() }
+        }
+        .Snap(hwnd,right) => {
+            if !win32_shell.snap(hwnd,right) { s.status = "Windows could not move the selected window." }
         }
         .Focus(hwnd) => if !win32_shell.focus_window(hwnd) { s.status = "Could not activate window. Refresh the list." }
         .Style(id) => { s.cfg.style = id; s.cfg.light_override = id == .Win11Light }
@@ -93,7 +147,12 @@ fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_she
     if reload && s.page == .Tasks { s.tasks = win32_shell.tasks() }
     if reload && s.page == .Drives { s.volumes = win32_shell.volumes() }
     if s.page == .Windows { s.windows = win32_shell.list_visible_windows() }
-    if s.page == .Home { s.resources = win32_shell.resources(s.home) }
+    if s.page == .Settings { s.power = win32_shell.battery() }
+    if s.page == .Home {
+        s.resources = win32_shell.resources(s.home)
+        s.scanning = win32_shell.indexing()
+        s.scan = file_index.status()
+    }
 }
 
 fn button(mut v: ui.View<Msg>, p: theme.Palette, id: str, label: str, active: bool, move msg: Msg) {
@@ -131,12 +190,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
             v.col("page", ui.Box { w: .Fill, h: .Fill, style: panel, gap: 12.0 }) { mut v =>
                 if s.page == .Files || s.page == .Apps || s.page == .Tasks {
                     if s.page == .Files {
-                        v.row("address", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                            button(mut v,p,"up","Up",false,.Up)
-                            button(mut v,p,"profile","Home",false,.Browse(s.home.clone()))
-                            button(mut v,p,"explore","Open in Explorer",false,.Open(s.path.clone()))
-                        }
-                        v.text("path",s.path,text)
+                        file_actions(s,p,text,mut v)
                     }
                     v.field("filter","Filter by name",s.filter,ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 } },|move q: str| -> Msg { .Filter(move q) })
                 }

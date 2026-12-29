@@ -27,7 +27,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     let dim_st = muted_style(mut v, p.dim)
     v.row("bar_root", ui.Box { w: .Fill, h: .Fill, gap: 6.0, align: .Center, justify: .SpaceBetween, style: bar_st }) { mut v =>
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Quit)
-        ui.kit.button(mut v,"search","Search",ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: p.radius },ui_th,.LaunchSpotlight)
+        ui.kit.button(mut v,"search",if s.hotkey { "Search  Alt+Space" } else { "Search" },ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: p.radius },ui_th,.LaunchSpotlight)
         for i in s.offset..s.windows.len() {
             if i >= s.offset + 3 { break }
             let w = s.windows[i]
@@ -64,7 +64,13 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
+        let arg = std.sys.Env.arg(0).unwrap_or("")
+        if arg == "--probe-exit" { return 17 }
+        if arg == "--verify-guard" { return win32_shell.supervise(true) }
+        if arg.is_empty() { return win32_shell.supervise(false) }
+        if arg != "--panel" && arg != "--panel-hotkey" { return 2 }
         let state = State.new()
+        state.hotkey = arg == "--panel-hotkey"
         let p = theme.palette_for_config(state.cfg)
         let ui_th = theme.ui_theme(p)
 

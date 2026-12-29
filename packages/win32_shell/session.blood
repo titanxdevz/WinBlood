@@ -1,0 +1,180 @@
+namespace win32_shell
+
+// STARTUPINFOW and PROCESS_INFORMATION on x64. The optional fields stay zero.
+@repr(C)
+struct Startup {
+    size: u32 = 104
+    pad: u32 = 0
+    reserved: u64 = 0
+    desktop: u64 = 0
+    title: u64 = 0
+    xy: u64 = 0
+    dimensions: u64 = 0
+    chars: u64 = 0
+    attributes_flags: u64 = 0
+    show_reserved: u64 = 0
+    reserved_ptr: u64 = 0
+    input: u64 = 0
+    output: u64 = 0
+    error: u64 = 0
+}
+
+@repr(C) @derive(Copy)
+struct Child {
+    process: u64 = 0
+    thread: u64 = 0
+    pid: u32 = 0
+    tid: u32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct Message {
+    window: u64 = 0
+    code: u32 = 0
+    pad: u32 = 0
+    key: u64 = 0
+    detail: u64 = 0
+    time: u32 = 0
+    x: i32 = 0
+    y: i32 = 0
+    extra: u32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct Monitor {
+    size: u32 = 40
+    bounds: Rect = Rect {}
+    work: Rect = Rect {}
+    flags: u32 = 0
+}
+
+pub fn companion(name: str) -> Option<str> needs { ShellApi } {
+    let buffer = Vec.filled<u16>(32768,0)
+    let size = ShellApi.module_name(0,mut buffer,32768)
+    if size == 0 || size >= 32768 { return .None }
+    let exe = try { std.utf16.utf16_to_utf8_strict(buffer[0..size.to_u64()])? } catch { std.Malformed { .. } => return .None }
+    sibling(exe,name)
+}
+
+fn wait_panel(process: u64) -> u32 needs { ShellApi } {
+    let msg = Message {}
+    let handles: [u64; 1] = [process]
+    while true {
+        // Only wake on child exit or a registered WM_HOTKEY.
+        let result = ShellApi.wait_input(1,handles,0,4294967295,128)
+        if result == 0 {
+            let code: u32 = 0
+            if ShellApi.exit_code(process,mut code) == 0 { return 0 }
+            return code
+        }
+        if result != 1 { return 0 }
+        while ShellApi.peek(mut msg,0,786,786,1) != 0 {
+            if msg.key == 47 { let _ = launch("wb-launcher.exe","") }
+        }
+    }
+    0
+}
+
+fn run_child(exe: str, arg: str) -> Option<u32> needs { ShellApi } {
+    let program = try { win.wide(exe)? } catch { std.Malformed { .. } => return .None }
+    let cmd = try { win.wide("\"${exe}\" ${arg}")? } catch { std.Malformed { .. } => return .None }
+    let info = Startup {}
+    let child = Child {}
+    if ShellApi.create_process(program,mut cmd,0,0,0,134217728,0,0,mut info,mut child) == 0 {
+        return .None
+    }
+    let _ = ShellApi.close_handle(child.thread)
+    let result = wait_panel(child.process)
+    let _ = ShellApi.close_handle(child.process)
+    .Some(result)
+}
+
+fn may_restart(code: u32, retries: u32) -> bool {
+    code != 0 && code != 2 && retries < 2
+}
+
+pub fn supervise(probe: bool) -> u8 needs { ShellApi } {
+    let exe = match companion("wb-bar.exe") { .Some(path) => path, .None => return 3 }
+    if probe {
+        if run_child(exe,"--probe-exit") is .Some(code) && code == 17 { return 0 }
+        return 4
+    }
+    let name = try { win.wide("Local\\WinBlood.Bar.Session")? } catch { std.Malformed { .. } => return 3 }
+    let token = ShellApi.mutex(0,0,name)
+    if token == 0 { return 3 }
+    let exists = ShellApi.last_error() == 183
+    defer { let _ = ShellApi.close_handle(token) }
+    if exists { return 0 }
+    // Alt+Space with MOD_NOREPEAT. Pass the availability to the child.
+    let hotkey = ShellApi.register_key(0,47,16385,32) != 0
+    defer { if hotkey { let _ = ShellApi.unregister_key(0,47) } }
+    let arg = if hotkey { "--panel-hotkey" } else { "--panel" }
+    let retries: u32 = 0
+    while true {
+        let code = match run_child(exe,arg) { .Some(value) => value, .None => return 3 }
+        if code == 0 { return 0 }
+        if !may_restart(code,retries) { return 2 }
+        retries += 1
+        ShellApi.sleep(500 * retries)
+    }
+    2
+}
+
+fn split_area(area: Rect,right: bool) -> Rect {
+    let mid = area.left + (area.right - area.left) / 2
+    let target = area
+    if right { target.left = mid } else { target.right = mid }
+    target
+}
+
+pub fn snap(hwnd: u64,right: bool) -> bool needs { ShellApi } {
+    if hwnd == 0 || ShellApi.is_visible(hwnd) == 0 || owned(hwnd) { return false }
+    let monitor = ShellApi.nearest(hwnd,2)
+    let info = Monitor {}
+    if monitor == 0 || ShellApi.monitor_info(monitor,mut info) == 0 { return false }
+    let r = split_area(info.work,right)
+    if ShellApi.is_iconic(hwnd) != 0 || ShellApi.zoomed(hwnd) != 0 {
+        let _ = ShellApi.show_window(hwnd,SW_RESTORE)
+    }
+    ShellApi.position(hwnd,0,r.left,r.top,r.right - r.left,r.bottom - r.top,20) != 0
+}
+
+test "guard has bounded retries and respects deliberate shutdown" {
+    assert !may_restart(0,0)
+    assert !may_restart(2,0)
+    assert may_restart(17,0) && may_restart(17,1)
+    assert !may_restart(17,2)
+    assert std.mem.size_of<Startup>() == 104
+    assert std.mem.size_of<Child>() == 24
+    assert std.mem.size_of<Message>() == 48
+    assert std.mem.size_of<Monitor>() == 40
+}
+
+test "snap halves cover a negative origin odd display without overlap" {
+    let r = Rect { left: -1919, right: 0, top: 41, bottom: 1080 }
+    let l = split_area(r,false)
+    let h = split_area(r,true)
+    assert l.right == h.left && l.left == r.left && h.right == r.right
+    assert l.top == 41 && h.bottom == 1080
+}
+
+pub fn acquire_index() -> u64 needs { ShellApi } {
+    let name = try { win.wide("Local\\WinBlood.Index.Writer")? } catch { std.Malformed { .. } => return 0 }
+    let token = ShellApi.mutex(0,0,name)
+    if token != 0 && ShellApi.last_error() == 183 {
+        let _ = ShellApi.close_handle(token)
+        return 0
+    }
+    token
+}
+
+pub fn release_index(token: u64) needs { ShellApi } {
+    if token != 0 { let _ = ShellApi.close_handle(token) }
+}
+
+pub fn indexing() -> bool needs { ShellApi } {
+    let token = acquire_index()
+    if token == 0 { return true }
+    release_index(token)
+    false
+}

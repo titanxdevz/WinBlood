@@ -12,6 +12,16 @@ $options.CreateStartMenuShortcut = $false
 $options.EnableForceWarp = $false
 $root = Join-Path ([IO.Path]::GetTempPath()) ('WinBloodTest-' + [guid]::NewGuid().ToString('N'))
 $options.InstallDir = $root
+# A directory collision on the third executable forces a failure after two copies.
+$collision = Join-Path $root 'wb-launcher.exe'
+[IO.Directory]::CreateDirectory($collision) | Out-Null
+$failed = $false
+try { $run.Invoke($null,@($options,$null)) }
+catch { $failed = $true }
+if (!$failed -or (Get-ChildItem -Force -LiteralPath $root).Count -ne 1 -or !(Test-Path -LiteralPath $collision -PathType Container)) {
+    throw 'Failed installation did not roll back cleanly'
+}
+[IO.Directory]::Delete($collision,$false)
 $run.Invoke($null,@($options,$null))
 $sentinel = Join-Path $root 'unrelated.txt'
 [IO.File]::WriteAllText($sentinel,'preserve')
@@ -30,4 +40,4 @@ if ([IO.File]::ReadAllText($sentinel) -ne 'preserve' -or [IO.File]::ReadAllText(
 if ((Get-ChildItem -Force -LiteralPath $root).Count -ne 2) { throw 'Unexpected leftovers' }
 Remove-Item -LiteralPath $sentinel,$readme
 [IO.Directory]::Delete($root,$false)
-Write-Host 'Isolated install, reinstall, collision and removal passed.'
+Write-Host 'Isolated rollback, install, reinstall, collision and removal passed.'

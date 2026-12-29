@@ -3,5 +3,5 @@ Package {
     windows: Windows { icon: "WinBlood.ico", product: "WinBlood" }
     entry: "find.main"
     caps: [.Fs, .Stdio, .Env]
-    deps: [Dep { name: "file_index", caps: [.Fs, .Env] },Dep { name: "search" }]
+    deps: [Dep { name: "win32_shell", allow_ffi: true },Dep { name: "file_index", caps: [.Fs, .Env] },Dep { name: "search" }]
 }

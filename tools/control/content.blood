@@ -15,15 +15,25 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
             v.text("index","Local file search",heading)
             v.text("scope","Index filenames in Documents, Downloads, Pictures and Desktop on this PC.",dim)
             v.text("limit","Up to 30,000 files. Reopen search and enter / followed by a name.",dim)
-            button(mut v,p,"build_index","Build or refresh index",false,.IndexFiles)
-            button(mut v,p,"remove_index","Delete local index",false,.ClearIndex)
+            v.text("scan",if s.scanning { "Scanning. Use Refresh to check progress." } else if s.scan == "Scanning" { "Scan interrupted. Rebuild to try again." } else { s.scan.clone() },text)
+            v.row("index_actions",ui.Box { w: .Fill,h: .Hug,gap: 8.0 }) { mut v =>
+                if s.scanning { button(mut v,p,"cancel_index","Stop scan",false,.CancelIndex) }
+                else {
+                    button(mut v,p,"build_index","Build or refresh index",false,.IndexFiles)
+                    button(mut v,p,"remove_index","Delete local index",false,.ClearIndex)
+                }
+            }
             v.text("note","The bar runs alongside Explorer. Use Quit on the bar to close it.",dim)
         }
         .Apps => {
             for i in 0..s.apps.count() {
                 if s.apps.get(i) is .Some(app) {
                     if !q.is_empty() && !app.name.lower().contains(q) { continue }
-                    button(mut v,p,"app_${i}",app.name,false,.Open(app.target.clone()))
+                    let pin = s.pins.has(app.target)
+                    v.row("appr_${i}",ui.Box { w: .Fill,h: .Hug,gap: 8.0 }) { mut v =>
+                        button(mut v,p,"pin_${i}",if pin { "Unpin" } else { "Pin" },pin,.Pin(app.target.clone()))
+                        button(mut v,p,"app_${i}",app.name,false,.Open(app.target.clone()))
+                    }
                     count += 1
                 }
             }
@@ -32,24 +42,15 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
             v.text("window_title","Switch windows",heading)
             for i in 0..s.windows.len() {
                 let w = s.windows[i]
-                button(mut v,p,"win_${i}",w.title,false,.Focus(w.hwnd))
-                count += 1
-            }
-        }
-        .Files => {
-            for i in 0..s.files.len() {
-                let f = s.files[i]
-                if f.name == "." || f.name == ".." || f.hidden { continue }
-                if !q.is_empty() && !f.name.lower().contains(q) { continue }
-                let path = std.path.join(s.path,f.name)
-                if f.kind == .Dir {
-                    button(mut v,p,"dir_${i}","Folder   /   ${f.name}",false,.Browse(move path))
-                } else {
-                    button(mut v,p,"file_${i}",f.name,false,.Open(move path))
+                v.row("wrow_${i}",ui.Box { w: .Fill,h: .Hug,gap: 6.0,align: .Center }) { mut v =>
+                    button(mut v,p,"left_${i}","Left",false,.Snap(w.hwnd,false))
+                    button(mut v,p,"right_${i}","Right",false,.Snap(w.hwnd,true))
+                    button(mut v,p,"win_${i}",w.title,false,.Focus(w.hwnd))
                 }
                 count += 1
             }
         }
+        .Files => count = files(s,p,dim,q,mut v)
         .Tasks => {
             v.text("task_heading","Processes by working set",heading)
             v.text("task_note","Accessible processes only. Refresh to take a new snapshot.",dim)
@@ -69,6 +70,10 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
             v.text("drives_heading","Local storage",heading)
             for i in 0..s.volumes.len() {
                 let disk = s.volumes[i]
+                if disk.total > 0 {
+                    let ratio = (disk.total - disk.available).to_f32() / disk.total.to_f32()
+                    ui.kit.progress_bar(mut v,"space_${i}",ratio,440.0,theme.ui_theme(p))
+                }
                 let gb = disk.total / 1073741824
                 let free = disk.available / 1073741824
                 button(mut v,p,"drive_${i}","${disk.root}    ${free} GiB available of ${gb} GiB",false,.Browse(disk.root.clone()))
@@ -95,6 +100,12 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
             button(mut v,p,"reset","Restore defaults",false,.Reset)
         }
         .Settings => {
+            v.text("power",s.power,text)
+            v.row("audio",ui.Box { w: .Fill,h: .Hug,gap: 8.0 }) { mut v =>
+                button(mut v,p,"mute","Mute / unmute",false,.Volume(8))
+                button(mut v,p,"down","Volume down",false,.Volume(9))
+                button(mut v,p,"up_volume","Volume up",false,.Volume(10))
+            }
             v.text("sys","Open Windows Settings",heading)
             button(mut v,p,"display","Displays and brightness",false,.Open("ms-settings:display"))
             button(mut v,p,"sound","Sound and volume",false,.Open("ms-settings:sound"))
@@ -116,13 +127,22 @@ fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: u
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
+        let mode = std.sys.Env.arg(0).unwrap_or("")
+        if mode == "--view" { return preview(std.sys.Env.arg(1).unwrap_or("")) }
+        if mode == "--validate-photo" {
+            if read_photo(std.sys.Env.arg(1).unwrap_or("")) is .Some(_) { return 0 }
+            return 1
+        }
         let home = std.sys.Env.var("USERPROFILE").unwrap_or(".")
         let state = State {
             home: home.clone()
             path: home.clone()
             resources: win32_shell.resources(home)
+            scan: file_index.status()
+            scanning: win32_shell.indexing()
             cfg: theme.load_config()
             apps: app_catalog.AppCatalog.build()
+            pins: app_catalog.Pins.load()
             files: Vec.new<std.sys.DirEntry>()
             tasks: Vec.new<win32_shell.Task>()
             volumes: Vec.new<win32_shell.Volume>()

@@ -24,8 +24,30 @@ try {
     $hash = (Get-FileHash -LiteralPath $index).Hash
     & $Find --index 'relative'
     if ($LASTEXITCODE -ne 2 -or (Get-FileHash -LiteralPath $index).Hash -ne $hash) { throw 'Invalid input damaged index' }
+    $mutex = [Threading.Mutex]::new($false,'Local\WinBlood.Index.Writer')
+    try {
+        & $Find --index $source
+        if ($LASTEXITCODE -ne 3 -or (Get-FileHash -LiteralPath $index).Hash -ne $hash) { throw 'Concurrent writer was allowed' }
+    } finally { $mutex.Dispose() }
+    foreach ($i in 1..750) {
+        [IO.Directory]::CreateDirectory((Join-Path $source "folder$i")) | Out-Null
+    }
+    $profileDir = Split-Path -Parent $index
+    $state = Join-Path $profileDir 'index-status.txt'
+    $cancel = Join-Path $profileDir 'cancel-index'
+    $scanner = Start-Process -FilePath (Resolve-Path $Find) -ArgumentList "--index ""$source""" -WindowStyle Hidden -PassThru
+    try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while (!$scanner.HasExited -and $timer.ElapsedMilliseconds -lt 10000) {
+            try { $running = [IO.File]::ReadAllText($state) -eq 'Scanning' } catch { $running = $false }
+            if ($running) { [IO.File]::WriteAllText($cancel,'1'); break }
+            Start-Sleep -Milliseconds 1
+        }
+        if (!$scanner.WaitForExit(15000)) { $scanner.Kill(); throw 'Cancellation timeout' }
+        if ($scanner.ExitCode -ne 4 -or (Get-FileHash -LiteralPath $index).Hash -ne $hash) { throw 'Failed to preserve prior index on cancellation' }
+    } finally { $scanner.Dispose() }
     $global:LASTEXITCODE = 0
-    Write-Host 'Index creation, exclusion, Unicode paths, refresh and invalid input passed.'
+    Write-Host 'Index creation, exclusion, Unicode paths, refresh, mutual exclusion, cancellation and invalid input passed.'
 } finally {
     $env:LOCALAPPDATA = $oldLocal
     $resolved = [IO.Path]::GetFullPath($root)

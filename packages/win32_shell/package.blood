@@ -3,6 +3,8 @@ Package {
     deps: [Dep { name: "win" }]
     ffi: Ffi {
         symbols: [
+            "CreateProcessW", "GetExitCodeProcess", "MsgWaitForMultipleObjects", "PeekMessageW", "RegisterHotKey", "UnregisterHotKey", "CreateMutexW", "GetLastError", "Sleep", "MonitorFromWindow", "GetMonitorInfoW", "IsZoomed",
+            "CopyFileW", "MoveFileExW", "SHGetFolderPathW", "GetSystemPowerStatus", "GetShellWindow", "SendMessageTimeoutW",
             "SHAppBarMessage",
             "ShellExecuteW",
             "GetSystemMetrics",

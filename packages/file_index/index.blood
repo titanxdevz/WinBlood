@@ -19,6 +19,8 @@ fn location() -> Option<str> needs { std.sys.Env } {
 }
 
 struct Scan {
+    flag: str
+    stopped: bool = false
     data: Vec<u8>
     count: u64 = 0
     dirs: u64 = 0
@@ -26,12 +28,14 @@ struct Scan {
 }
 
 fn collect(mut scan: Scan, dir: str, depth: u64) needs { std.sys.Fs } {
+    if scan.stopped || cancelled(scan) { scan.stopped = true; return }
     if depth > 24 || scan.dirs >= 10000 { scan.partial = true; return }
     scan.dirs += 1
     let entries = try { std.sys.Fs.list(dir)? } catch {
         std.sys.IoError { .. } => { scan.partial = true; return }
     }
     for entry in entries {
+        if scan.stopped || (scan.count % 128 == 0 && cancelled(scan)) { scan.stopped = true; return }
         if scan.count >= MAX_FILES || scan.data.len() >= MAX_BYTES { scan.partial = true; return }
         if entry.hidden || entry.name.starts_with(".") || entry.name == "node_modules" { continue }
         let path = std.path.join_in(.Windows,dir,entry.name)
@@ -48,7 +52,15 @@ fn collect(mut scan: Scan, dir: str, depth: u64) needs { std.sys.Fs } {
 
 pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let dir = match location() { .Some(path) => path, .None => return 1 }
-    let scan = Scan { data: Vec.new<u8>() }
+    if !root.is_empty() && (root.len() < 3 || root.byte(1) != 58 || (root.byte(2) != 92 && root.byte(2) != 47)) {
+        std.sys.Stdio.eprintln("Use a full local drive path.")
+        return 2
+    }
+    std.sys.Fs.make_dir_all(dir)?
+    let flag = std.path.join_in(.Windows,dir,"cancel-index")
+    if std.sys.Fs.exists(flag)? { std.sys.Fs.remove(flag)? }
+    notice(dir,"Scanning")?
+    let scan = Scan { data: Vec.new<u8>(),flag: flag.clone() }
     if root.is_empty() {
         let home = std.sys.Env.var("USERPROFILE").unwrap_or("")
         if home.is_empty() { return 1 }
@@ -56,17 +68,19 @@ pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio }
             collect(mut scan,std.path.join_in(.Windows,home,folder),0)
         }
     } else {
-        if root.len() < 3 || root.byte(1) != 58 || (root.byte(2) != 92 && root.byte(2) != 47) {
-            std.sys.Stdio.eprintln("Use a full local drive path.")
-            return 2
-        }
         collect(mut scan,root,0)
     }
-    if scan.count == 0 && scan.partial { return 1 }
-    std.sys.Fs.make_dir_all(dir)?
-    let temp = std.path.join_in(.Windows,dir,"files.tmp")
-    std.sys.Fs.write(temp,scan.data)?
-    std.sys.Fs.rename(temp,std.path.join_in(.Windows,dir,"files.txt"))?
+    if scan.stopped || cancelled(scan) {
+        notice(dir,"Scan stopped. Previous index retained.")?
+        return 4
+    }
+    if scan.count == 0 && scan.partial {
+        notice(dir,"No readable files. Previous index retained.")?
+        return 1
+    }
+    std.sys.Fs.write_atomic(std.path.join_in(.Windows,dir,"files.txt"),scan.data)?
+    let suffix = if scan.partial { " · partial scan" } else { "" }
+    notice(dir,"${scan.count} files indexed${suffix}")?
     std.sys.Stdio.write_out("Indexed ${scan.count} files\n")?
     if scan.partial { std.sys.Stdio.eprintln("Some folders or files were skipped.") }
     0
@@ -77,6 +91,7 @@ pub fn clear() -> bool needs { std.sys.Fs, std.sys.Env } {
     let path = std.path.join_in(.Windows,dir,"files.txt")
     try {
         if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        notice(dir,"No saved index")?
         true
     } catch { std.sys.IoError { .. } => false }
 }

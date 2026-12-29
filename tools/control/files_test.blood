@@ -1,0 +1,28 @@
+namespace control
+
+test "Windows copy and move preserve contents and refuse collisions" {
+    assert !win32_shell.valid_name("..")
+    if std.os.target() is .Windows {
+        provide { std.sys.SystemFs,std.sys.SystemEnv,win32_shell.ShellApi } {
+            let temp = std.sys.Env.var("TEMP").unwrap_or("")
+            assert !temp.is_empty()
+            let dir = std.path.join_in(.Windows,temp,"WinBlood-test-${win32_shell.ShellApi.pid()}")
+            std.sys.Fs.create_dir(dir)?
+            let input = std.path.join_in(.Windows,dir,"data.txt")
+            let copy = std.path.join_in(.Windows,dir,"copy 2.txt")
+            let renamed = std.path.join_in(.Windows,dir,"result.txt")
+            let data = Vec.filled<u8>(4096,65)
+            std.sys.Fs.write(input,data)?
+            assert win32_shell.transfer(input,dir,"copy 2.txt",false) == 0
+            assert std.sys.Fs.read(copy)? == data
+            assert win32_shell.transfer(input,dir,"copy 2.txt",false) != 0
+            assert win32_shell.transfer(input,dir,"copy 2.txt",true) != 0
+            assert std.sys.Fs.read(input)? == data && std.sys.Fs.read(copy)? == data
+            assert win32_shell.transfer(copy,dir,"result.txt",true) == 0
+            assert !std.sys.Fs.exists(copy)? && std.sys.Fs.read(renamed)? == data
+            std.sys.Fs.remove(input)?
+            std.sys.Fs.remove(renamed)?
+            std.sys.Fs.remove_tree(dir)?
+        }
+    }
+}

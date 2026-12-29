@@ -21,15 +21,24 @@ No compiler or developer tools are required to run the packaged programs.
 | wb-bar.exe | A primary-display companion bar with Search, a window switcher, Control Center and clock. More cycles through windows. Quit closes the bar. Reopen after editing appearance. |
 | wb-find.exe | Run `wb-find.exe DIRECTORY QUERY` to rank names in one folder. Run `wb-find.exe --index "D:\Projects"` to replace the optional local index with a custom directory. |
 
+### Desktop and files
+
+- In Applications, pin up to 12 apps. Reopen the launcher to use them. Only targets in the current catalog are shown.
+- In Windows, choose **Left** or **Right** to move another app into half the available area of its current display. Some windows enforce minimum dimensions.
+- In Files, choose **Desktop** to browse the Windows desktop folder. Select **Manage** on a file, navigate to a destination, edit the name if needed, then select **Copy here** or **Move / rename**. Existing files will not be replaced. Moves are limited to one volume. Large copies can block the Control Center. Use Explorer for long transfers, deletion or folder operations.
+- **Preview** opens supported JPEG, PNG and WebP files in a separate viewer with fit and zoom. The decoder limits input to 32 MiB and 16,777,216 pixels. Open uses your default app.
+- System shows power status, passes volume commands to Windows and links to system settings.
+- The bar attempts to register Alt+Space for the launcher. If another app owns the shortcut, use Search. A separate process watches the panel and retries at most twice on an unexpected exit. Quit ends both processes. A failed window initialization does not trigger repeated retries.
+
 ### Local file search
 
 In Overview, select **Build or refresh index** to scan the Documents, Downloads, Pictures and Desktop folders directly under your user profile. Redirected folders may need a custom directory. Reopen the launcher after scanning. The index contains full paths in plain text in %LOCALAPPDATA%\WinBlood\files.txt. File contents and queries are not saved.
 
-This is a manual snapshot. Rebuilding replaces the previous snapshot. Hidden entries, dot-prefixed names and node_modules are skipped. The scan stops at 30,000 files, 8 MiB of paths, 10,000 directories or 24 nested levels. Inaccessible folders can produce incomplete results. Leave the scan to finish before deleting the index or starting another scan.
+This is a manual snapshot. Rebuilding replaces the previous snapshot. Hidden entries, dot-prefixed names and node_modules are skipped. The scan stops at 30,000 files, 8 MiB of paths, 10,000 directories or 24 nested levels. Inaccessible folders can produce incomplete results. Select **Refresh** in Overview for current status. **Stop scan** requests cancellation and retains the previous snapshot if the scan has not yet committed. Only one scan or removal runs per session.
 
 ### Scope
 
-Explorer, the Windows taskbar and Windows Search remain available. The System page opens Windows settings. The Files page browses and opens items. Windows handles file operations, photos, cleanup and task management. Full shell replacement, automatic startup, background updates, crash recovery and a multi-monitor taskbar are not provided by this build.
+Explorer, the Windows taskbar and Windows Search remain available. Windows handles cleanup, administrative task actions and advanced file operations. Full shell replacement, automatic startup, background updates and a multi-monitor taskbar are not provided by this build.
 
 ## Build and test
 
@@ -48,6 +57,8 @@ blood build find.main --frozen -o wb-find.exe
 blood build winprobe.main --frozen -o winprobe.exe
 .\winprobe.exe
 .\tools\test-index.ps1
+.\tools\test-session.ps1
+.\tools\test-windows.ps1
 ```
 
 Development examples and the native ABI probe are excluded from the consumer archive. See [verification status](PROGRESS.md), [roadmap](docs/roadmap.md), [license](LICENSE) and [dependency notices](THIRD_PARTY_NOTICES.md).

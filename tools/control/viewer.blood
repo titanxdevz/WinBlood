@@ -1,0 +1,94 @@
+namespace control
+
+@derive(Copy)
+enum PhotoAction { Fit, In, Out, Actual, Close }
+
+struct Photo {
+    width: f32
+    height: f32
+    zoom: f32 = 0.0
+    texture: ui.ImageId
+    palette: theme.Palette
+}
+
+fn supports_preview(name: str) -> bool {
+    let lower = name.lower()
+    lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp")
+}
+
+fn scale_for(width: f32,height: f32,viewport_w: f32,viewport_h: f32) -> f32 {
+    if viewport_w <= 0.0 || viewport_h <= 0.0 || width <= 0.0 || height <= 0.0 { return 1.0 }
+    let x = viewport_w / width
+    let y = viewport_h / height
+    if x < y { x } else { y }
+}
+
+fn draw_photo(s: Photo,mut v: ui.View<PhotoAction>) {
+    let p = s.palette
+    let th = theme.ui_theme(p)
+    let bg = v.style(ui.Style { bg: .Some(theme.rgba(p.bg,1.0)),pad: ui.Insets.all(12.0) })
+    let text = v.style(ui.Style { color: .Some(theme.rgba(p.text,1.0)) })
+    let factor = if s.zoom > 0.0 { s.zoom } else { scale_for(s.width,s.height,v.width() - 40.0,v.height() - 88.0) }
+    v.col("viewer",ui.Box { w: .Fill,h: .Fill,gap: 10.0,style: bg }) { mut v =>
+        v.key(ui.KeyIn.Escape,ui.Mods {},.Close)
+        v.row("actions",ui.Box { w: .Fill,h: .Hug,gap: 8.0,align: .Center }) { mut v =>
+            ui.kit.button(mut v,"fit","Fit",ui.kit.ButtonStyle { kind: .Primary },th,.Fit)
+            ui.kit.button(mut v,"actual","100%",ui.kit.ButtonStyle { kind: .Secondary },th,.Actual)
+            ui.kit.button(mut v,"out","Zoom out",ui.kit.ButtonStyle { kind: .Secondary },th,.Out)
+            ui.kit.button(mut v,"in","Zoom in",ui.kit.ButtonStyle { kind: .Secondary },th,.In)
+            ui.kit.button(mut v,"close","Close",ui.kit.ButtonStyle { kind: .Secondary },th,.Close)
+            v.text("dimensions","${s.width.to_u32()} × ${s.height.to_u32()}",text)
+        }
+        v.scroll("canvas",ui.Box { w: .Fill,h: .Fill,align: .Center }) { mut v =>
+            if s.texture.is_none() {
+                v.text("failure","Cannot preview this file. Use Open to try the Windows default app.",text)
+            } else {
+                v.image("photo",ui.Size { w: s.width * factor,h: s.height * factor },s.texture)
+            }
+        }
+    }
+}
+
+fn read_photo(path: str) -> Option<image.Image> needs { std.sys.Fs } {
+    let meta = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return .None }
+    if meta.kind != .File || meta.len > 33554432 || !supports_preview(path) { return .None }
+    let data = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return .None }
+    let decoded = try { image.decode(data,image.Caps { max_pixels: 16777216 })? } catch {
+        image.Error.Malformed => return .None
+        image.Error.Unsupported => return .None
+        image.Error.PixelLimit { .. } => return .None
+    }
+    .Some(move decoded)
+}
+
+fn preview(path: str) -> u8 needs { ui.WindowHost,std.sys.Fs,std.sys.Env } {
+    let p = theme.palette_for_config(theme.load_config())
+    let window = ui.Window.open(920.0,650.0,"WinBlood Photos",theme.ui_theme(p),ui.SurfaceMode.Standard {})
+    if !window.is_open() { return 2 }
+    defer window.close()
+    let photo = Photo { width: 1.0,height: 1.0,texture: ui.ImageId.none(),palette: p }
+    if read_photo(path) is .Some(decoded) {
+        photo.width = decoded.w.to_f32()
+        photo.height = decoded.h.to_f32()
+        photo.texture = window.upload_image(decoded.pixels,decoded.w.to_u64(),decoded.h.to_u64())
+    }
+    let scene = ui.Scene.new<PhotoAction>(920.0,650.0)
+    window.run_with(mut scene,mut photo,32u64,draw_photo,|mut s,move msg,move cmds| -> ui.Cmds<PhotoAction> {
+        let base = if s.zoom > 0.0 { s.zoom } else { scale_for(s.width,s.height,880.0,562.0) }
+        match msg {
+            .Fit => s.zoom = 0.0
+            .Actual => s.zoom = 1.0
+            .In => s.zoom = if base >= 6.4 { 8.0 } else { base * 1.25 }
+            .Out => s.zoom = if base < 0.025 { 0.02 } else { base * 0.8 }
+            .Close => cmds.quit()
+        }
+        move cmds
+    })
+    0
+}
+
+test "photo fit preserves aspect ratio and supported suffixes are explicit" {
+    assert scale_for(1000.0,400.0,500.0,500.0) == 0.5
+    assert scale_for(400.0,1000.0,500.0,500.0) == 0.5
+    assert supports_preview("IMG.JPEG") && !supports_preview("IMG.JPG.exe")
+}

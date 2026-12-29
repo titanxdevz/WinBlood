@@ -1,0 +1,97 @@
+namespace app_catalog
+
+pub struct Pins {
+    pub targets: Vec<str>
+}
+
+pub fn Pins.empty() -> Pins {
+    Pins { targets: Vec.new<str>() }
+}
+
+pub fn Pins.has(pins: Pins,target: str) -> bool {
+    for saved in pins.targets { if saved == target { return true } }
+    false
+}
+
+pub fn Pins.toggle(mut pins: Pins,target: str) -> bool {
+    if target.is_empty() || target.contains("\n") || target.contains("\r") { return false }
+    for i in 0..pins.targets.len() {
+        if pins.targets[i] == target {
+            let _ = try { pins.targets.remove(i)? } catch { std.NotFound { .. } => return false }
+            return true
+        }
+    }
+    if pins.targets.len() >= 12 { return false }
+    pins.targets.push(target.clone())
+    true
+}
+
+fn parse_pins(raw: str) -> Pins {
+    let pins = Pins.empty()
+    let start: u64 = 0
+    for i in 0..raw.len() {
+        if raw.byte(i) != 10 { continue }
+        let path = raw[start..i].trim()
+        start = i + 1
+        if !path.is_empty() && !pins.has(path) && pins.targets.len() < 12 {
+            pins.targets.push(path.clone())
+        }
+    }
+    move pins
+}
+
+fn root() -> Option<str> needs { std.sys.Env } {
+    let local = std.sys.Env.var("LOCALAPPDATA").unwrap_or("")
+    if local.is_empty() { return .None }
+    .Some(std.path.join_in(.Windows,local,"WinBlood"))
+}
+
+pub fn Pins.load() -> Pins needs { std.sys.Env,std.sys.Fs } {
+    let folder = match root() { .Some(path) => path, .None => return Pins.empty() }
+    let file = std.path.join_in(.Windows,folder,"pins.txt")
+    let stat = try { std.sys.Fs.stat(file)? } catch { std.sys.IoError { .. } => return Pins.empty() }
+    if stat.len > 524288 { return Pins.empty() }
+    let text = try { std.sys.Fs.read_text(file)? } catch {
+        std.sys.IoError { .. } => return Pins.empty()
+        std.Malformed { .. } => return Pins.empty()
+    }
+    parse_pins(text)
+}
+
+pub fn Pins.save(pins: Pins) -> bool needs { std.sys.Env,std.sys.Fs } {
+    let folder = match root() { .Some(path) => path, .None => return false }
+    let data = Vec.new<u8>()
+    for path in pins.targets {
+        for i in 0..path.len() { data.push(path.byte(i)) }
+        data.push(10)
+    }
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write_atomic(std.path.join_in(.Windows,folder,"pins.txt"),data)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn AppCatalog.pinned(cat: AppCatalog,pins: Pins) -> Vec<AppEntry> {
+    let out = Vec.new<AppEntry>()
+    for target in pins.targets {
+        for i in 0..cat.entries.len() {
+            if cat.entries[i].target == target {
+                if cat.get(i) is .Some(entry) { out.push(move entry) }
+                break
+            }
+        }
+    }
+    move out
+}
+
+test "pins preserve order and never activate unregistered file contents" {
+    let cat = AppCatalog.with_builtins()
+    let pins = parse_pins("calc.exe\nunknown.exe\nnotepad.exe\ncalc.exe\n")
+    let entries = cat.pinned(pins)
+    assert entries.len() == 2 && entries[0].name == "Calculator"
+    assert pins.toggle("calc.exe") && !pins.has("calc.exe")
+    assert !pins.toggle("x\ny")
+    assert pins.toggle("calc.exe")
+    assert cat.pinned(pins)[0].name == "Notepad"
+}

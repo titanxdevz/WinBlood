@@ -1,0 +1,90 @@
+namespace control
+
+fn clear_selection(mut s: State) {
+    s.source = ""
+    s.edit_name = ""
+    s.editing = false
+}
+
+fn finish_edit(mut s: State,relocate: bool) needs { std.sys.Fs,win32_shell.ShellApi } {
+    if !s.editing || !win32_shell.valid_name(s.edit_name) {
+        s.status = "Enter one valid file or folder name."
+        return
+    }
+    if s.source.is_empty() {
+        let path = std.path.join_in(.Windows,s.path,s.edit_name)
+        try { std.sys.Fs.create_dir(path)? } catch {
+            std.sys.IoError { .. } => { s.status = "Folder exists or Windows denied access."; return }
+        }
+    } else {
+        let code = win32_shell.transfer(s.source,s.path,s.edit_name,relocate)
+        if code != 0 {
+            s.status = if code == 80 || code == 183 { "A file already exists. Choose a new name." }
+                else if code == 17 { "Use Copy for transfers between drives." }
+                else { "File operation failed (Windows error ${code})." }
+            return
+        }
+    }
+    clear_selection(mut s)
+    let path = s.path.clone()
+    s.status = "Saved."
+    browse(mut s,path)
+}
+
+fn file_actions(s: State,p: theme.Palette,text: ui.StyleId,mut v: ui.View<Msg>) {
+    v.row("address",ui.Box { w: .Fill,h: .Hug,gap: 8.0,align: .Center }) { mut v =>
+        button(mut v,p,"up","Up",false,.Up)
+        button(mut v,p,"profile","Home",false,.Browse(s.home.clone()))
+        button(mut v,p,"desktop","Desktop",false,.Desktop)
+        button(mut v,p,"new","New folder",false,.NewFolder)
+        button(mut v,p,"explore","Explorer",false,.Open(s.path.clone()))
+        button(mut v,p,"hidden",if s.hidden { "Hide hidden" } else { "Show hidden" },s.hidden,.Hidden)
+    }
+    v.text("path",s.path,text)
+    if s.editing {
+        if !s.source.is_empty() {
+            v.text("source","From   ${s.source}",text)
+        }
+        v.row("edit",ui.Box { w: .Fill,h: .Hug,gap: 6.0,align: .Center }) { mut v =>
+            v.field("new_name","Destination name",s.edit_name,ui.FieldSpec { w: .Fill,h: .Fixed { pt: 36.0 } },|move name: str| -> Msg { .EditName(move name) })
+            if s.source.is_empty() {
+                button(mut v,p,"create","Create",true,.ApplyFile(false))
+            } else {
+                button(mut v,p,"copy","Copy here",true,.ApplyFile(false))
+                button(mut v,p,"move","Move / rename",false,.ApplyFile(true))
+            }
+            button(mut v,p,"cancel","Cancel",false,.CancelFile)
+        }
+    }
+}
+
+fn files(s: State,p: theme.Palette,dim: ui.StyleId,q: str,mut v: ui.View<Msg>) -> u64 {
+    let count: u64 = 0
+    for folders in [true,false] {
+        for i in 0..s.files.len() {
+            let f = s.files[i]
+            if (f.kind == .Dir) != folders || f.name == "." || f.name == ".." || (f.hidden && !s.hidden) { continue }
+            if !q.is_empty() && !f.name.lower().contains(q) { continue }
+            let path = std.path.join_in(.Windows,s.path,f.name)
+            if count >= 250 {
+                v.text("narrow","Showing 250 entries. Narrow the filter to see other items.",dim)
+                return count
+            }
+            if folders {
+                button(mut v,p,"dir_${i}","Folder   /   ${f.name}",false,.Browse(move path))
+            } else {
+                v.row("file_row_${i}",ui.Box { w: .Fill,h: .Hug,gap: 8.0 }) { mut v =>
+                    if f.kind == .File {
+                        button(mut v,p,"manage_${i}","Manage",s.source == path,.SelectFile(path.clone(),f.name.clone()))
+                    }
+                    if supports_preview(f.name) {
+                        button(mut v,p,"photo_${i}","Preview",false,.Preview(path.clone()))
+                    }
+                    button(mut v,p,"file_${i}",f.name,false,.Open(path.clone()))
+                }
+            }
+            count += 1
+        }
+    }
+    count
+}

@@ -29,6 +29,7 @@ pub enum Msg {
 
 pub struct State {
     pub cfg: theme.Config
+    pub hotkey: bool = false
     pub offset: u64 = 0
     pub hwnd: u64 = 0
     pub bar_reserved: bool = false

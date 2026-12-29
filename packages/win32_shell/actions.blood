@@ -1,0 +1,74 @@
+namespace win32_shell
+
+@repr(C) @derive(Copy)
+struct Power {
+    ac: u8 = 255
+    flag: u8 = 255
+    percent: u8 = 255
+    saver: u8 = 0
+    remaining: u32 = 0
+    full: u32 = 0
+}
+
+pub fn battery() -> str needs { ShellApi } {
+    let value = Power {}
+    if ShellApi.power(mut value) == 0 { return "Power status unavailable" }
+    let supply = if value.ac == 1 { "Plugged in" } else if value.ac == 0 { "On battery" } else { "Power source unknown" }
+    if value.percent <= 100 && value.flag != 128 { return "${supply}  ·  ${value.percent}%" }
+    supply
+}
+
+pub fn volume(action: u64) -> bool needs { ShellApi } {
+    if action < 8 || action > 10 { return false }
+    let shell = ShellApi.shell_window()
+    if shell == 0 { return false }
+    let handled: u64 = 0
+    ShellApi.command(shell,793,shell,action * 65536,2,500,mut handled) != 0 && handled != 0
+}
+
+pub fn desktop_folder() -> Option<str> needs { ShellApi } {
+    let buffer = Vec.filled<u16>(260,0)
+    if ShellApi.folder_path(0,16,0,0,mut buffer) != 0 { return .None }
+    let len: u64 = 0
+    while len < buffer.len() && buffer[len] != 0 { len += 1 }
+    if len == 0 || len >= buffer.len() { return .None }
+    let path = try { std.utf16.utf16_to_utf8_strict(buffer[0..len])? } catch { std.Malformed { .. } => return .None }
+    .Some(move path)
+}
+
+pub fn valid_name(name: str) -> bool {
+    if name.is_empty() || name.trim() != name || name.ends_with(".") { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c < 32 || c == 34 || c == 42 || c == 47 || c == 58 || c == 60 || c == 62 || c == 63 || c == 92 || c == 124 { return false }
+    }
+    let end: u64 = 0
+    while end < name.len() && name.byte(end) != 46 { end += 1 }
+    let stem = name[0..end].trim().lower()
+    if stem == "con" || stem == "nul" || stem == "aux" || stem == "prn" || stem == "conin$" || stem == "conout$" { return false }
+    if stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.byte(3) >= 48 && stem.byte(3) <= 57 { return false }
+    true
+}
+
+// CopyFileW with failIfExists and MoveFileExW with neither replace nor cross-volume copy.
+pub fn transfer(source: str,dir: str,name: str,relocate: bool) -> u32 needs { ShellApi } {
+    if !valid_name(name) || source.is_empty() || dir.is_empty() { return 123 }
+    let dest = std.path.join_in(.Windows,dir,name)
+    let a = try { win.wide(source)? } catch { std.Malformed { .. } => return 123 }
+    let b = try { win.wide(dest)? } catch { std.Malformed { .. } => return 123 }
+    let result = if relocate { ShellApi.move_file(a,b,0) } else { ShellApi.copy_file(a,b,1) }
+    if result == 0 {
+        let code = ShellApi.last_error()
+        if code == 0 { return 1 }
+        return code
+    }
+    0
+}
+
+test "file operations reject Windows device paths, alternate streams and traversal" {
+    assert std.mem.size_of<Power>() == 12
+    for name in ["..",".","a/../b","a\\b","NUL.txt","Com1","Lpt4.log","x:y","a*","trailing.","trailing ","A?","con .txt"] {
+        assert !valid_name(name)
+    }
+    assert valid_name("Project 4.文.txt") && valid_name(".gitignore")
+}

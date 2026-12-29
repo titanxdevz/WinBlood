@@ -1,0 +1,32 @@
+namespace file_index
+
+fn notice(dir: str,text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let data = Vec.new<u8>()
+    for i in 0..text.len() { data.push(text.byte(i)) }
+    std.sys.Fs.write_atomic(std.path.join_in(.Windows,dir,"index-status.txt"),data)?
+}
+
+pub fn status() -> str needs { std.sys.Env,std.sys.Fs } {
+    let dir = match location() { .Some(path) => path, .None => return "Local app data unavailable" }
+    let file = std.path.join_in(.Windows,dir,"index-status.txt")
+    let meta = try { std.sys.Fs.stat(file)? } catch { std.sys.IoError { .. } => return "No scan recorded" }
+    if meta.len > 512 { return "Invalid scan status" }
+    try { std.sys.Fs.read_text(file)? } catch {
+        std.sys.IoError { .. } => "Status unavailable"
+        std.Malformed { .. } => "Invalid scan status"
+    }
+}
+
+pub fn cancel() -> bool needs { std.sys.Env,std.sys.Fs } {
+    let dir = match location() { .Some(path) => path, .None => return false }
+    let flag = std.path.join_in(.Windows,dir,"cancel-index")
+    try {
+        let data = Vec.filled<u8>(1,49)
+        std.sys.Fs.write(flag,data)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+fn cancelled(scan: Scan) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(scan.flag)? } catch { std.sys.IoError { .. } => true }
+}
