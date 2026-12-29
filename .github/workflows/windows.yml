@@ -1,7 +1,7 @@
 name: Windows x64
 on: [push, pull_request, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   native:
     runs-on: windows-2025
@@ -61,10 +61,12 @@ jobs:
             if (![Convert]::ToHexString($binary).Contains($image)) { throw "Missing icon in $file" }
             Copy-Item $file out
           }
-          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md out
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, tools/install.ps1 out
           Get-FileHash $files -Algorithm SHA256 | ForEach-Object {
             "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
           } | Set-Content out/WinBlood-Checksums.txt -Encoding utf8
+          Compress-Archive -Path out/* -DestinationPath WinBlood-win-x64.zip -Force
+          Copy-Item WinBlood-win-x64.zip out/WinBlood-win-x64.zip
       - name: Upload tested developer tools
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -87,4 +89,64 @@ jobs:
           foreach ($line in $expected) {
             $digest, $file = $line -split '  ', 2
             if ((Get-FileHash "verified/$file").Hash -ne $digest) { throw "Checksum mismatch for $file" }
+          }
+      - name: Publish release with installation and changelog
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $isTag = $env:GITHUB_REF.StartsWith('refs/tags/')
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $tag = if ($isTag) { $env:GITHUB_REF_NAME } else { 'experimental' }
+          $title = if ($isTag) { "WinBlood $($env:GITHUB_REF_NAME)" } else { "WinBlood Experimental ($shortSha)" }
+
+          $changelog = if (Test-Path CHANGELOG.md) { Get-Content CHANGELOG.md -Raw } else { 'See commit history.' }
+          $checksums = Get-Content out/WinBlood-Checksums.txt -Raw
+          $commits = (git log -n 10 --pretty=format:'- %h %s' 2>$null) -join "`n"
+
+          @"
+## Installation (Windows x64)
+
+1. Download ``WinBlood-win-x64.zip`` from the assets below and extract it.
+2. Run ``.\install.ps1`` in PowerShell to verify checksums, install to ``%LOCALAPPDATA%\Programs\WinBlood``, and add it to your User ``PATH``.
+3. Open a new terminal and run ``wb-find.exe``, ``winprobe.exe``, or ``gallery.exe``.
+
+To uninstall later, run ``.\install.ps1 -Uninstall``.
+
+$changelog
+
+## SHA-256 Checksums
+
+``````text
+$checksums
+``````
+
+## Recent Commits
+
+$commits
+"@ | Set-Content release-notes.md -Encoding utf8
+
+          $assets = @(
+            'out/WinBlood-win-x64.zip',
+            'out/wb-find.exe',
+            'out/winprobe.exe',
+            'out/gallery.exe',
+            'out/WinBlood-Checksums.txt',
+            'out/install.ps1'
+          )
+
+          $exists = $false
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+
+          if ($exists) {
+            if (-not $isTag) {
+              gh api -X PATCH "repos/$($env:GITHUB_REPOSITORY)/git/refs/tags/$tag" -f sha="$($env:GITHUB_SHA)" -F force=true | Out-Null
+            }
+            gh release upload $tag @assets --clobber
+            gh release edit $tag --title $title --notes-file release-notes.md
+          } else {
+            $prereleaseFlag = if ($isTag -and -not $tag.Contains('-')) { @() } else { @('--prerelease') }
+            gh release create $tag @assets --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @prereleaseFlag
           }

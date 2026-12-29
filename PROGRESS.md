@@ -10,6 +10,7 @@ Phase 0 is open. The gallery and search code are early experiments. No version h
 | Windows x64 LLVM emission and Clang object compilation | 33 probe and 73 gallery Blood shards compiled to COFF. The Windows runner subsequently linked all three executables. |
 | Linux gallery | Linked. Launch exited 2 because the upstream Linux host was built without window system headers. No display available. |
 | Windows CI | [Run 52264244889](https://github.com/titanxdevz/WinBlood/actions/runs/52264244889) passed all ten tests, lint, three builds, hidden window and directory smoke checks after switching to vswhere. |
+| Git & Release Automation | Initialized local git tracking `origin/main`, configured GitHub description and topics, added `tools/install.ps1` and push-triggered release/changelog automation in `.github/workflows/windows.yml`. |
 | Benchmarks | No performance results yet. |
 
 Next, run the interactive Windows 10 and 11 matrix, verify DPI and resource lifetimes, test local named pipes, and compare rendering backends. Continue catalog work independently. Search lacks incremental discovery, cancellation, persistence, application activation and UI. Desktop components, installation, updates and recovery remain future work.
