@@ -117,7 +117,7 @@ pub struct State {
     pub catalog: app_catalog.AppCatalog = app_catalog.AppCatalog.with_builtins()
 }
 
-pub fn State.new() -> State {
+fn State.new() -> State {
     State {}
 }
 
