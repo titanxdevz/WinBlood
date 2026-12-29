@@ -153,7 +153,8 @@ jobs:
             }
             gh release upload $tag @assets --clobber
             gh release edit $tag --title $title --notes-file release-notes.md
+          } elseif ($isTag -and -not $tag.Contains('-')) {
+            gh release create $tag --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @assets
           } else {
-            $prereleaseFlag = if ($isTag -and -not $tag.Contains('-')) { @() } else { @('--prerelease') }
-            gh release create $tag @assets --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @prereleaseFlag
+            gh release create $tag --prerelease --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @assets
           }
