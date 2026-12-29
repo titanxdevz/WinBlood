@@ -106,31 +106,32 @@ jobs:
           $checksums = Get-Content out/WinBlood-Checksums.txt -Raw
           $commits = (git log -n 10 --pretty=format:'- %h %s' 2>$null) -join "`n"
 
-          @"
-## Installation (Windows x64)
-
-### Option 1: Setup Executable
-1. Download ``WinBlood-Setup-x64.exe`` from the assets below and run it.
-2. It verifies checksums, installs to ``%LOCALAPPDATA%\Programs\WinBlood``, and adds it to your User ``PATH``.
-
-### Option 2: Portable ZIP
-1. Download ``WinBlood-win-x64.zip`` and extract it.
-2. Run ``.\install.ps1`` in PowerShell (or ``.\install.ps1 -Uninstall`` to remove).
-
-Open a new terminal and run ``wb-find.exe``, ``winprobe.exe``, or ``gallery.exe``.
-
-$changelog
-
-## SHA-256 Checksums
-
-``````text
-$checksums
-``````
-
-## Recent Commits
-
-$commits
-"@ | Set-Content release-notes.md -Encoding utf8
+          $notes = @(
+            '## Installation (Windows x64)'
+            ''
+            '### Option 1: Setup Executable'
+            '1. Download `WinBlood-Setup-x64.exe` from the assets below and run it.'
+            '2. It verifies checksums, installs to `%LOCALAPPDATA%\Programs\WinBlood`, and adds it to your User `PATH`.'
+            ''
+            '### Option 2: Portable ZIP'
+            '1. Download `WinBlood-win-x64.zip` and extract it.'
+            '2. Run `.\install.ps1` in PowerShell (or `.\install.ps1 -Uninstall` to remove).'
+            ''
+            'Open a new terminal and run `wb-find.exe`, `winprobe.exe`, or `gallery.exe`.'
+            ''
+            $changelog
+            ''
+            '## SHA-256 Checksums'
+            ''
+            '```text'
+            $checksums.TrimEnd()
+            '```'
+            ''
+            '## Recent Commits'
+            ''
+            $commits
+          ) -join "`n"
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
 
           $assets = @(
             'out/WinBlood-Setup-x64.exe',
