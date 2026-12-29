@@ -106,11 +106,11 @@ fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth
                 name: label
                 target: full
                 args: ""
-                category: category
+                category: category.clone()
                 kind: kind
             })
         } else if depth > 0 {
-            scan_dir(mut cat, full, category, kind, depth - 1)
+            scan_dir(mut cat, full, category.clone(), kind, depth - 1)
         }
     }
 }

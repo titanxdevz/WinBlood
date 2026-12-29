@@ -99,12 +99,14 @@ pub fn query_start_hits(cat: app_catalog.AppCatalog, query: str) -> Vec<app_cata
 
 pub fn State.with_parts(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State {
     let hits = query_start_hits(cat, "")
-    State {
-        cfg: cfg
-        clock: win32_shell.local_clock_str()
-        windows: filter_taskbar_windows(win32_shell.list_visible_windows())
-        catalog: move cat
-        hits: move hits
+    provide { win32_shell.ShellApi } {
+        State {
+            cfg: cfg
+            clock: win32_shell.local_clock_str()
+            windows: filter_taskbar_windows(win32_shell.list_visible_windows())
+            catalog: move cat
+            hits: move hits
+        }
     }
 }
 
@@ -115,7 +117,8 @@ pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
 }
 
 pub fn apply_change(mut s: State, move msg: Msg) -> bool {
-    match move msg {
+    provide { win32_shell.ShellApi } {
+        match move msg {
         .Tick => {
             s.clock = win32_shell.local_clock_str()
             let all = win32_shell.list_visible_windows()
@@ -209,6 +212,7 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool {
                 s.bar_reserved = false
             }
             true
+        }
         }
     }
 }

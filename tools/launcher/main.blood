@@ -141,7 +141,7 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
 
     let panel_w: f32 = 680.0
     let panel_h: f32 = 440.0
-    let scr = win32_shell.screen_size()
+    let scr = provide { win32_shell.ShellApi } { win32_shell.screen_size() }
     let ox: f32 = if scr.width > 680 { ((scr.width - 680) / 2).to_f32() } else { 40.0 }
     let oy: f32 = if scr.height > 440 { ((scr.height - 440) / 2).to_f32() } else { 40.0 }
 

@@ -156,13 +156,13 @@ pub fn eval_calc(raw: str) -> Option<CalcResult> {
     let trimmed = raw.trim()
     if trimmed.is_empty() { return .None }
 
-    let expr = trimmed
+    let expr = trimmed.clone()
     let forced = false
     if trimmed.starts_with("=") {
-        expr = trimmed[1..trimmed.len()].trim()
+        expr = trimmed[1..trimmed.len()].trim().clone()
         forced = true
     } else if trimmed.lower().starts_with("calc ") {
-        expr = trimmed[5..trimmed.len()].trim()
+        expr = trimmed[5..trimmed.len()].trim().clone()
         forced = true
     }
 

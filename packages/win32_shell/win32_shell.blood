@@ -59,7 +59,7 @@ const GW_HWNDNEXT: u32 = 2
 const SW_SHOWNORMAL: i32 = 1
 const SW_RESTORE: i32 = 9
 
-extern service ShellApi {
+pub extern service ShellApi {
     fn app_bar(msg: u32, mut data: AppBarData) -> u64 = "SHAppBarMessage";
     fn shell_exec(hwnd: u64, @ptr op: [u16], @ptr file: [u16], @ptr params: [u16], @ptr dir: [u16], show: i32) -> u64 = "ShellExecuteW";
     fn metrics(index: i32) -> i32 = "GetSystemMetrics";
@@ -72,9 +72,9 @@ extern service ShellApi {
     fn show_window(hwnd: u64, cmd: i32) -> i32 = "ShowWindow";
 }
 
-pub fn screen_size() -> ScreenSize {
+pub fn screen_size() -> ScreenSize needs { ShellApi } {
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let w = ShellApi.metrics(SM_CXSCREEN)
             let h = ShellApi.metrics(SM_CYSCREEN)
             ScreenSize {
@@ -94,9 +94,9 @@ pub fn format_clock(st: SystemTime) -> str {
     "${two_digits(st.hour)}:${two_digits(st.minute)}"
 }
 
-pub fn local_clock_str() -> str {
+pub fn local_clock_str() -> str needs { ShellApi } {
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let st = SystemTime {}
             ShellApi.local_time(mut st)
             format_clock(st)
@@ -118,12 +118,12 @@ pub fn bar_rect_for(screen: ScreenSize, edge: u32, thickness: i32) -> Rect {
     }
 }
 
-pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect {
+pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect needs { ShellApi } {
     let screen = screen_size()
     let desired = bar_rect_for(screen, edge, thickness)
     if hwnd == 0 { return desired }
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let data = AppBarData {
                 cb_size: 48
                 hwnd: hwnd
@@ -148,10 +148,10 @@ pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect {
     }
 }
 
-pub fn release_bar(hwnd: u64) -> bool {
+pub fn release_bar(hwnd: u64) -> bool needs { ShellApi } {
     if hwnd == 0 { return false }
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let data = AppBarData { cb_size: 48, hwnd: hwnd }
             ShellApi.app_bar(ABM_REMOVE, mut data) != 0
         }
@@ -159,10 +159,10 @@ pub fn release_bar(hwnd: u64) -> bool {
     }
 }
 
-pub fn launch(path: str, args: str) -> bool {
+pub fn launch(path: str, args: str) -> bool needs { ShellApi } {
     if path.trim().is_empty() { return false }
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let op = try { win.wide("open")? } catch { std.Malformed { .. } => return false }
             let file = try { win.wide(path)? } catch { std.Malformed { .. } => return false }
             let params = try { win.wide(args)? } catch { std.Malformed { .. } => return false }
@@ -173,10 +173,10 @@ pub fn launch(path: str, args: str) -> bool {
     }
 }
 
-pub fn list_visible_windows() -> Vec<WindowInfo> {
+pub fn list_visible_windows() -> Vec<WindowInfo> needs { ShellApi } {
     let out = Vec.new<WindowInfo>()
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let hwnd = ShellApi.top_window(0)
             let count: u64 = 0
             while hwnd != 0 && count < 512 {
@@ -199,10 +199,10 @@ pub fn list_visible_windows() -> Vec<WindowInfo> {
     }
 }
 
-pub fn focus_window(hwnd: u64) -> bool {
+pub fn focus_window(hwnd: u64) -> bool needs { ShellApi } {
     if hwnd == 0 { return false }
     match std.os.target() {
-        .Windows => provide { ShellApi } {
+        .Windows => {
             let _ = ShellApi.show_window(hwnd, SW_RESTORE)
             ShellApi.set_foreground(hwnd) != 0
         }

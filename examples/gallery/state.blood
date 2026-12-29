@@ -292,11 +292,15 @@ pub fn change(mut s: State, move msg: Msg) {
         .ToggleWinProbe => s.win_probe_open = !s.win_probe_open
         .ToggleWinNotes => s.win_notes_open = !s.win_notes_open
         .TogglePowerConfirm => s.power_confirm = !s.power_confirm
-        .LaunchBar => { let _ = win32_shell.launch("wb-bar.exe", "") }
-        .LaunchSpotlight => { let _ = win32_shell.launch("wb-launcher.exe", "") }
+        .LaunchBar => {
+            provide { win32_shell.ShellApi } { let _ = win32_shell.launch("wb-bar.exe", "") }
+        }
+        .LaunchSpotlight => {
+            provide { win32_shell.ShellApi } { let _ = win32_shell.launch("wb-launcher.exe", "") }
+        }
         .LaunchApp(target, args) => {
             if !target.is_empty() {
-                let _ = win32_shell.launch(target, args)
+                provide { win32_shell.ShellApi } { let _ = win32_shell.launch(target, args) }
             }
         }
     }

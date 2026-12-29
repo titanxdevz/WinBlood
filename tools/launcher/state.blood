@@ -193,7 +193,9 @@ fn execute_item(item: ResultItem) -> bool {
     if item.target == "__exit__" {
         return true
     }
-    let _ = win32_shell.launch(item.target, item.args)
+    provide { win32_shell.ShellApi } {
+        let _ = win32_shell.launch(item.target, item.args)
+    }
     true
 }
 

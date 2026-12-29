@@ -226,13 +226,13 @@ pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
     let p = theme.palette_for_config(state.cfg)
     let ui_th = theme.ui_theme(p)
 
-    let scr = win32_shell.screen_size()
-    let bar_h_i32 = clamped_bar_height(state.cfg)
-    let bar_w: f32 = scr.width.to_f32()
-    let bar_h: f32 = bar_h_i32.to_f32()
-    let oy: f32 = bar_origin_y(scr, state.cfg.bar_edge, bar_h_i32)
+    provide { ui.WindowHost, win32_shell.ShellApi } {
+        let scr = win32_shell.screen_size()
+        let bar_h_i32 = clamped_bar_height(state.cfg)
+        let bar_w: f32 = scr.width.to_f32()
+        let bar_h: f32 = bar_h_i32.to_f32()
+        let oy: f32 = bar_origin_y(scr, state.cfg.bar_edge, bar_h_i32)
 
-    provide { ui.WindowHost } {
         let sh = ui.Window.open(bar_w, bar_h, BAR_TITLE, ui_th, ui.SurfaceMode.FloatingPanel {
             focus: ui.PanelFocus.Activating
         })
