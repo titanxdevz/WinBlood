@@ -1,6 +1,6 @@
 namespace gallery
 
-@derive(Copy, Clone, Eq)
+@derive(Copy, Eq)
 pub enum StyleKind {
     Win11Dark
     Win11Light
@@ -10,7 +10,7 @@ pub enum StyleKind {
     Lagoon
 }
 
-@derive(Copy, Clone, Eq)
+@derive(Copy, Eq)
 pub enum CornerMode {
     Auto
     Rounded

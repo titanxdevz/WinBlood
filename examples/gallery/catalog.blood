@@ -72,11 +72,11 @@ priv fn add_entry(
     })
 }
 
-pub fn AppCatalog.query(self: AppCatalog, text: str, limit: u64) -> Vec<SearchHitView> {
+pub fn AppCatalog.query(cat: AppCatalog, text: str, limit: u64) -> Vec<SearchHitView> {
     let out = Vec.new<SearchHitView>()
-    let hits = self.catalog.lookup(text, limit)
+    let hits = cat.catalog.lookup(text, limit)
     for hit in hits {
-        let item = self.meta[hit.index]
+        let item = cat.meta[hit.index]
         out.push(SearchHitView {
             index: hit.index
             title: item.title.clone()
@@ -89,6 +89,6 @@ pub fn AppCatalog.query(self: AppCatalog, text: str, limit: u64) -> Vec<SearchHi
     move out
 }
 
-pub fn AppCatalog.count(self: AppCatalog) -> u64 {
-    self.meta.len()
+pub fn AppCatalog.count(cat: AppCatalog) -> u64 {
+    cat.meta.len()
 }
