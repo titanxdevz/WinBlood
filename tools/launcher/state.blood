@@ -27,6 +27,7 @@ struct QuickCmd {
 pub struct State {
     pub cfg: theme.Config
     pub catalog: app_catalog.AppCatalog
+    pub files: file_index.Index
     pub cmd_catalog: search.Catalog
     pub query: str
     pub results: Vec<ResultItem>
@@ -50,7 +51,7 @@ fn quick_commands() -> Vec<QuickCmd> {
         key: "settings"
         title: "settings"
         subtitle: "Open WinBlood Control Center & Settings"
-        target: "gallery.exe"
+        target: "wb-control.exe"
         args: ""
     })
     list.push(QuickCmd {
@@ -63,8 +64,8 @@ fn quick_commands() -> Vec<QuickCmd> {
     list.push(QuickCmd {
         key: "find"
         title: "find"
-        subtitle: "Launch WinBlood Find (wb-find.exe)"
-        target: "wb-find.exe"
+        subtitle: "Search the local file index"
+        target: "__files__"
         args: ""
     })
     list.push(QuickCmd {
@@ -98,6 +99,24 @@ fn category_label(kind: app_catalog.EntryKind) -> str {
 pub fn build_results(s: State) -> Vec<ResultItem> {
     let out = Vec.new<ResultItem>()
     let q = s.query.trim()
+
+    if q.starts_with("/") {
+        let term = q[1..q.len()].trim()
+        let hits = s.files.names.lookup(term,12)
+        for hit in hits {
+            let path = s.files.paths[hit.index]
+            let parent = try { std.path.parent(path)? } catch { std.NotFound { .. } => continue }
+            out.push(ResultItem {
+                kind: .App
+                title: s.files.names.name(hit.index).to_owned()
+                subtitle: "Open folder   /   ${parent}"
+                badge: "File"
+                target: parent.clone()
+                args: ""
+            })
+        }
+        return move out
+    }
 
     if eval_calc(q) is .Some(res) {
         out.push(ResultItem {
@@ -173,6 +192,7 @@ pub fn State.with_parts(cfg: theme.Config, move catalog: app_catalog.AppCatalog)
     let s = State {
         cfg: cfg
         catalog: move catalog
+        files: file_index.empty()
         cmd_catalog: build_cmd_catalog()
         query: ""
         results: Vec.new<ResultItem>()
@@ -186,15 +206,16 @@ pub fn State.with_parts(cfg: theme.Config, move catalog: app_catalog.AppCatalog)
 pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env } {
     let cfg = theme.load_config()
     let cat = app_catalog.AppCatalog.build()
-    State.with_parts(cfg, move cat)
+    let state = State.with_parts(cfg, move cat)
+    state.files = file_index.load()
+    move state
 }
 
 fn execute_item(item: ResultItem) -> bool needs { win32_shell.ShellApi } {
     if item.target == "__exit__" {
         return true
     }
-    let _ = win32_shell.launch(item.target, item.args)
-    true
+    win32_shell.launch(item.target, item.args)
 }
 
 pub fn change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi } {
@@ -238,11 +259,29 @@ pub fn change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi 
                 return false
             }
             let idx = if s.selected < s.results.len() { s.selected } else { 0 }
-            execute_item(s.results[idx])
+            if s.results[idx].target == "__files__" {
+                s.query = "/"
+                s.results = build_results(s)
+                s.selected = 0
+                s.status_msg = "Type a filename after /"
+                return false
+            }
+            let ok = execute_item(s.results[idx])
+            if !ok { s.status_msg = "Windows could not open the selected item" }
+            ok
         }
         .ActivateIndex(idx) => {
             if idx >= s.results.len() { return false }
-            execute_item(s.results[idx])
+            if s.results[idx].target == "__files__" {
+                s.query = "/"
+                s.results = build_results(s)
+                s.selected = 0
+                s.status_msg = "Type a filename after /"
+                return false
+            }
+            let ok = execute_item(s.results[idx])
+            if !ok { s.status_msg = "Windows could not open the selected item" }
+            ok
         }
         .Close => true
     }
@@ -270,6 +309,12 @@ test "launcher resolves calculator, quick commands, and app_catalog matches" {
         assert !s.results.is_empty()
         assert s.results[0].kind == .App
         assert s.results[0].target == "notepad.exe"
+
+        assert !change(mut s, .QueryChanged("find"))
+        assert !change(mut s, .ActivateSelected)
+        assert s.query == "/"
+        assert !change(mut s, .ActivateSelected)
+        assert !s.status_msg.is_empty()
 
         let quit4 = change(mut s, .QueryChanged("exit"))
         assert !quit4

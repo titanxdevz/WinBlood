@@ -79,11 +79,11 @@ pub fn AppCatalog.add(mut cat: AppCatalog, entry: AppEntry) {
 
 pub fn AppCatalog.with_builtins() -> AppCatalog {
     let cat = AppCatalog.empty()
-    AppCatalog.add(mut cat, AppEntry { name: "Control Center", target: "gallery.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "Control Center", target: "wb-control.exe", args: "", category: "WinBlood", kind: .Builtin })
     AppCatalog.add(mut cat, AppEntry { name: "WinBlood Bar", target: "wb-bar.exe", args: "", category: "WinBlood", kind: .Builtin })
     AppCatalog.add(mut cat, AppEntry { name: "WinBlood Launcher", target: "wb-launcher.exe", args: "", category: "WinBlood", kind: .Builtin })
-    AppCatalog.add(mut cat, AppEntry { name: "WinBlood Find", target: "wb-find.exe", args: "", category: "WinBlood", kind: .Builtin })
-    AppCatalog.add(mut cat, AppEntry { name: "WinProbe", target: "winprobe.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "WinBlood Find", target: "wb-launcher.exe", args: "", category: "WinBlood", kind: .Builtin })
+    AppCatalog.add(mut cat, AppEntry { name: "Wi-Fi", target: "ms-settings:network-wifi", args: "", category: "Windows", kind: .Utility })
     AppCatalog.add(mut cat, AppEntry { name: "Notepad", target: "notepad.exe", args: "", category: "Windows Utility", kind: .Utility })
     AppCatalog.add(mut cat, AppEntry { name: "Calculator", target: "calc.exe", args: "", category: "Windows Utility", kind: .Utility })
     AppCatalog.add(mut cat, AppEntry { name: "Settings", target: "ms-settings:", args: "", category: "Windows Utility", kind: .Utility })
@@ -100,7 +100,7 @@ fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth
         let name = item.name
         if name == "." || name == ".." { continue }
         let full = "${dir}\\${name}"
-        if is_launchable_name(name) {
+        if item.kind == .File && is_launchable_name(name) {
             let label = display_name_from_filename(name)
             AppCatalog.add(mut cat, AppEntry {
                 name: label
@@ -109,7 +109,7 @@ fn scan_dir(mut cat: AppCatalog, dir: str, category: str, kind: EntryKind, depth
                 category: category.clone()
                 kind: kind
             })
-        } else if depth > 0 {
+        } else if item.kind == .Dir && depth > 0 {
             scan_dir(mut cat, full, category, kind, depth - 1)
         }
     }

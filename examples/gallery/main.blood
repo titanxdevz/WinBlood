@@ -95,7 +95,8 @@ test "search catalog integration returns ranked local matches" {
     let cat = app_catalog.AppCatalog.with_builtins()
     let hits = cat.query("find", 5)
     assert !hits.is_empty()
-    assert hits[0].name == "wb-find"
+    assert hits[0].name == "WinBlood Find"
+    assert hits[0].target == "wb-launcher.exe"
     let empty_hits = cat.query("   ", 5)
     assert empty_hits.is_empty()
 }

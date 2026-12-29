@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $IconPath) {
-    $IconPath = Join-Path $PSScriptRoot '..\examples\gallery\WinBlood.ico'
+    $IconPath = Join-Path $PSScriptRoot '..\tools\control\WinBlood.ico'
 }
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -18,13 +18,13 @@ if (-not (Test-Path $csc)) {
 }
 
 $resolvedSource = (Resolve-Path $SourceDir).Path
-$resolvedOut = [System.IO.Path]::GetFullPath($OutputExe)
+$resolvedOut = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputExe)
 $outParent = Split-Path $resolvedOut -Parent
 if ($outParent -and -not (Test-Path $outParent)) {
     New-Item -ItemType Directory -Path $outParent -Force | Out-Null
 }
 
-$required = @('wb-find.exe', 'winprobe.exe', 'gallery.exe')
+$required = @('wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe', 'wb-control.exe', 'WinBlood-Checksums.txt')
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $resolvedSource $file))) {
         throw "Missing required file in ${resolvedSource}: $file"
@@ -38,7 +38,7 @@ try {
     $stageDir = Join-Path $workDir 'payload'
     New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-    $packageFiles = @('wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe', 'winprobe.exe', 'gallery.exe', 'install.ps1', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'WinBlood-Checksums.txt')
+    $packageFiles = @('wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe', 'wb-control.exe', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'WinBlood-Checksums.txt')
     foreach ($file in $packageFiles) {
         $src = Join-Path $resolvedSource $file
         if (Test-Path $src) {
@@ -276,39 +276,60 @@ namespace WinBloodSetup
                 ZipFile.ExtractToDirectory(tempZip, tempExtract);
 
                 string checksumPath = Path.Combine(tempExtract, "WinBlood-Checksums.txt");
-                if (File.Exists(checksumPath))
+                Report(onProgress, 45, "Verifying package contents...");
+                var hashes = ReadHashes(checksumPath);
+                foreach (string name in Payload)
                 {
-                    Report(onProgress, 45, "Verifying SHA-256 checksums...");
-                    foreach (string rawLine in File.ReadAllLines(checksumPath, Encoding.UTF8))
-                    {
-                        string line = rawLine.Trim();
-                        if (line.Length == 0) continue;
-                        string[] parts = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length < 2) continue;
-                        string expected = parts[0].ToLowerInvariant();
-                        string filePath = Path.Combine(tempExtract, parts[1]);
-                        if (File.Exists(filePath))
-                        {
-                            string actual = ComputeSha256(filePath);
-                            if (actual != expected)
-                            {
-                                throw new InvalidOperationException("Checksum mismatch for " + parts[1]);
-                            }
-                        }
-                    }
-                    Report(onProgress, 58, "All SHA-256 checksums verified.");
+                    string src = Path.Combine(tempExtract, name);
+                    if (ComputeSha256(src) != hashes[name])
+                        throw new InvalidDataException("Checksum mismatch for " + name);
                 }
-
-                Report(onProgress, 68, "Installing files to " + opts.InstallDir + "...");
+                Report(onProgress, 68, "Installing files...");
                 Directory.CreateDirectory(opts.InstallDir);
-                string[] files = Directory.GetFiles(tempExtract);
-                for (int i = 0; i < files.Length; i++)
+                CheckDirectory(opts.InstallDir);
+                var previous = new Dictionary<string,string>();
+                string manifest = Path.Combine(opts.InstallDir, "WinBlood-Checksums.txt");
+                if (File.Exists(manifest)) previous = ReadHashes(manifest);
+                var names = new List<string>(Payload);
+                names.Add("WinBlood-Checksums.txt");
+                foreach (string name in names)
                 {
-                    string src = files[i];
-                    string dest = Path.Combine(opts.InstallDir, Path.GetFileName(src));
-                    File.Copy(src, dest, true);
+                    string dest = Path.Combine(opts.InstallDir, name);
+                    if (File.Exists(dest) && (previous.Count == 0 ||
+                        (name != "WinBlood-Checksums.txt" && ComputeSha256(dest) != previous[name])))
+                        throw new IOException("Existing file needs manual review: " + dest);
                 }
-
+                var installed = new List<string>();
+                string backup = Path.Combine(tempExtract, "backup");
+                Directory.CreateDirectory(backup);
+                try
+                {
+                    foreach (string name in names)
+                    {
+                        string dest = Path.Combine(opts.InstallDir, name);
+                        if (File.Exists(dest)) File.Copy(dest, Path.Combine(backup,name));
+                        installed.Add(name);
+                        File.Copy(Path.Combine(tempExtract,name),dest,true);
+                    }
+                }
+                catch
+                {
+                    installed.Reverse();
+                    foreach (string name in installed)
+                    {
+                        string dest = Path.Combine(opts.InstallDir,name);
+                        string saved = Path.Combine(backup,name);
+                        if (File.Exists(saved)) {
+                            if (!File.Exists(dest) || ComputeSha256(saved) != ComputeSha256(dest))
+                                File.Copy(saved,dest,true);
+                        } else if (File.Exists(dest)) File.Delete(dest);
+                    }
+                    throw;
+                }
+                if (opts.AddToUserPath && !HasUserPath(opts.InstallDir))
+                    File.WriteAllText(Path.Combine(opts.InstallDir,".wb-path"),"1");
+                if (opts.CreateDesktopShortcut || opts.CreateStartMenuShortcut)
+                    File.AppendAllText(Path.Combine(opts.InstallDir,".wb-links"),String.Empty);
                 if (opts.AddToUserPath)
                 {
                     Report(onProgress, 80, "Adding WinBlood to User PATH...");
@@ -332,9 +353,10 @@ namespace WinBloodSetup
                     CreateAppShortcuts(startDir, opts.InstallDir);
                 }
 
-                if (opts.EnableForceWarp)
+                if (opts.EnableForceWarp && Environment.GetEnvironmentVariable("BLOOD_UI_FORCE_WARP", EnvironmentVariableTarget.User) == null)
                 {
                     Report(onProgress, 97, "Setting BLOOD_UI_FORCE_WARP=1 in User environment...");
+                    File.WriteAllText(Path.Combine(opts.InstallDir,".wb-warp"),"1");
                     Environment.SetEnvironmentVariable("BLOOD_UI_FORCE_WARP", "1", EnvironmentVariableTarget.User);
                 }
 
@@ -347,20 +369,59 @@ namespace WinBloodSetup
             }
         }
 
+        private static readonly string[] Payload = { "wb-control.exe","wb-bar.exe","wb-launcher.exe","wb-find.exe","README.md","LICENSE","THIRD_PARTY_NOTICES.md" };
+
+        private static bool HasUserPath(string dir)
+        {
+            string path = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "";
+            foreach (string part in path.Split(';'))
+                if (String.Equals(part.Trim().TrimEnd('\\'),dir.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private static void CheckDirectory(string dir)
+        {
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Choose a standard installation directory.");
+        }
+
+        private static Dictionary<string,string> ReadHashes(string path)
+        {
+            var hashes = new Dictionary<string,string>();
+            foreach (string line in File.ReadAllLines(path,Encoding.UTF8))
+            {
+                string[] parts = line.Split(new char[] {' ', '\t'},StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2 || Array.IndexOf(Payload,parts[1]) < 0 || parts[0].Length != 64)
+                    throw new InvalidDataException("Invalid WinBlood checksum manifest.");
+                hashes.Add(parts[1],parts[0].ToLowerInvariant());
+            }
+            if (hashes.Count != Payload.Length) throw new InvalidDataException("Missing package entries.");
+            return hashes;
+        }
+
         internal static void Uninstall(string installDir)
         {
-            UpdateUserPath(installDir, true);
-            RemoveShortcuts();
-
-            if (Environment.GetEnvironmentVariable("BLOOD_UI_FORCE_WARP", EnvironmentVariableTarget.User) == "1")
+            if (!Directory.Exists(installDir)) return;
+            CheckDirectory(installDir);
+            string manifest = Path.Combine(installDir,"WinBlood-Checksums.txt");
+            var hashes = ReadHashes(manifest);
+            foreach (string name in Payload)
             {
-                Environment.SetEnvironmentVariable("BLOOD_UI_FORCE_WARP", null, EnvironmentVariableTarget.User);
+                string file = Path.Combine(installDir,name);
+                if (File.Exists(file) && ComputeSha256(file) == hashes[name]) File.Delete(file);
             }
-
-            if (Directory.Exists(installDir))
-            {
-                Directory.Delete(installDir, true);
-            }
+            string path = Path.Combine(installDir,".wb-path");
+            string links = Path.Combine(installDir,".wb-links");
+            string warp = Path.Combine(installDir,".wb-warp");
+            if (File.Exists(path)) UpdateUserPath(installDir,true);
+            if (File.Exists(links)) RemoveShortcuts(installDir);
+            if (File.Exists(warp) && Environment.GetEnvironmentVariable("BLOOD_UI_FORCE_WARP",EnvironmentVariableTarget.User) == "1")
+                Environment.SetEnvironmentVariable("BLOOD_UI_FORCE_WARP",null,EnvironmentVariableTarget.User);
+            File.Delete(path);
+            File.Delete(links);
+            File.Delete(warp);
+            File.Delete(manifest);
+            if (Directory.GetFileSystemEntries(installDir).Length == 0) Directory.Delete(installDir,false);
         }
 
         private static void Report(Action<int, string> onProgress, int percent, string message)
@@ -382,6 +443,7 @@ namespace WinBloodSetup
 
         private static void CreateShortcut(string shortcutPath, string targetPath, string workingDir, string description)
         {
+            if (File.Exists(shortcutPath)) return;
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) throw new InvalidOperationException("WScript.Shell COM object unavailable.");
             object shell = Activator.CreateInstance(shellType);
@@ -400,6 +462,8 @@ namespace WinBloodSetup
                 scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath + ",0" });
                 scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
                 Marshal.FinalReleaseComObject(shortcut);
+                string ownership = Path.Combine(workingDir,".wb-links");
+                File.AppendAllText(ownership,ComputeSha256(shortcutPath) + Environment.NewLine);
             }
             finally
             {
@@ -409,10 +473,10 @@ namespace WinBloodSetup
 
         private static void CreateAppShortcuts(string targetDir, string installDir)
         {
-            string galleryExe = Path.Combine(installDir, "gallery.exe");
-            if (File.Exists(galleryExe))
+            string controlExe = Path.Combine(installDir, "wb-control.exe");
+            if (File.Exists(controlExe))
             {
-                CreateShortcut(Path.Combine(targetDir, "WinBlood.lnk"), galleryExe, installDir, "WinBlood Control Center");
+                CreateShortcut(Path.Combine(targetDir, "WinBlood.lnk"), controlExe, installDir, "WinBlood Control Center");
             }
             string barExe = Path.Combine(installDir, "wb-bar.exe");
             if (File.Exists(barExe))
@@ -426,7 +490,7 @@ namespace WinBloodSetup
             }
         }
 
-        private static void RemoveShortcuts()
+        private static void RemoveShortcuts(string installDir)
         {
             string[] names = new string[] { "WinBlood.lnk", "WinBlood Bar.lnk", "WinBlood Launcher.lnk" };
             string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -434,13 +498,14 @@ namespace WinBloodSetup
                 Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                 "WinBlood");
 
+            var recorded = new List<string>(File.ReadAllLines(Path.Combine(installDir,".wb-links")));
             foreach (string name in names)
             {
                 string desktopLnk = Path.Combine(desktopDir, name);
-                if (File.Exists(desktopLnk)) File.Delete(desktopLnk);
+                if (File.Exists(desktopLnk) && recorded.Contains(ComputeSha256(desktopLnk))) File.Delete(desktopLnk);
 
                 string startLnk = Path.Combine(startDir, name);
-                if (File.Exists(startLnk)) File.Delete(startLnk);
+                if (File.Exists(startLnk) && recorded.Contains(ComputeSha256(startLnk))) File.Delete(startLnk);
             }
             if (Directory.Exists(startDir) && Directory.GetFileSystemEntries(startDir).Length == 0)
             {
@@ -824,7 +889,7 @@ namespace WinBloodSetup
                 {
                     InstallEngine.Uninstall(_installDir);
                     h1.Text = "WinBlood Uninstalled";
-                    sub.Text = "All WinBlood files, shortcuts, and User PATH entries have been removed.";
+                    sub.Text = "Removed unmodified program files. Preferences and edited files are preserved.";
                     _btnNext.Text = "Close";
                     _btnNext.Enabled = true;
                     _btnNext.Click += delegate { Close(); };
@@ -864,9 +929,9 @@ namespace WinBloodSetup
 
             string[,] items = new string[,]
             {
-                { "gallery.exe", "WinBlood Control Center, interactive Desktop Sandbox & theme engine." },
-                { "wb-find.exe", "Fast local file and symbol search CLI." },
-                { "winprobe.exe", "Windows environment and diagnostics probe." }
+                { "wb-control.exe", "Browse files, switch windows and personalize WinBlood." },
+                { "wb-find.exe", "Rank names in a directory from the command line." },
+                { "Desktop bar and launcher", "Switch windows, search apps and calculate expressions." }
             };
 
             for (int i = 0; i < 3; i++)
@@ -914,7 +979,7 @@ namespace WinBloodSetup
         private void BuildPageSystemCheck(Panel page)
         {
             page.Controls.Add(CreateHeader("System & GPU Check", 28, 22));
-            page.Controls.Add(CreateSubtext("Verifying 64-bit Windows and D3D12 Shader Model 6.0 (DXIL) support for gallery.exe.", 28, 58, 496));
+            page.Controls.Add(CreateSubtext("Verifying 64-bit Windows and D3D12 Shader Model 6.0 (DXIL) support for wb-control.exe.", 28, 58, 496));
 
             Panel card = CreateCard(28, 108, 496, 198);
 
@@ -976,7 +1041,7 @@ namespace WinBloodSetup
             page.Controls.Add(CreateHeader("Choose Install Options", 28, 22));
             page.Controls.Add(CreateSubtext("Customize shortcuts and rendering compatibility. Explorer shell & startup are never modified.", 28, 58, 496));
 
-            _chkPath = AddOptionCard(page, 108, "Add WinBlood to User PATH", "Run wb-find.exe, winprobe.exe, and gallery.exe from any terminal.", true);
+            _chkPath = AddOptionCard(page, 108, "Add WinBlood to User PATH", "Run WinBlood tools from any terminal.", false);
             _chkDesktop = AddOptionCard(page, 178, "Create Desktop shortcut", "Adds a WinBlood shortcut to your Desktop.", true);
             _chkStartMenu = AddOptionCard(page, 248, "Create Start Menu shortcut", "Adds WinBlood to your Start Menu Programs list.", true);
 
@@ -1282,15 +1347,15 @@ namespace WinBloodSetup
 
         private void OnLaunchClick(object sender, EventArgs e)
         {
-            string galleryPath = Path.Combine(_installDir, "gallery.exe");
-            if (!File.Exists(galleryPath))
+            string controlPath = Path.Combine(_installDir, "wb-control.exe");
+            if (!File.Exists(controlPath))
             {
-                MessageBox.Show("Could not find " + galleryPath, "WinBlood Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Could not find " + controlPath, "WinBlood Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = galleryPath;
+            psi.FileName = controlPath;
             psi.WorkingDirectory = _installDir;
             psi.UseShellExecute = false;
             if (_chkForceWarp.Checked)
@@ -1434,7 +1499,7 @@ namespace WinBloodSetup
                         D3D12ProbeResult probe = D3D12Probe.Check();
                         InstallOptions opts = new InstallOptions();
                         opts.InstallDir = installDir;
-                        opts.AddToUserPath = true;
+                        opts.AddToUserPath = false;
                         opts.CreateDesktopShortcut = true;
                         opts.CreateStartMenuShortcut = true;
                         opts.EnableForceWarp = !probe.ShaderModel60Supported;

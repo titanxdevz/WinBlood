@@ -1,7 +1,7 @@
 name: Windows x64
 on: [push, pull_request, workflow_dispatch]
 permissions:
-  contents: write
+  contents: read
 jobs:
   native:
     runs-on: windows-2025
@@ -35,7 +35,7 @@ jobs:
           blood lint || exit /b 1
           blood test --frozen || exit /b 1
           blood build winprobe.main --frozen -o winprobe.exe || exit /b 1
-          blood build gallery.main --frozen -o gallery.exe || exit /b 1
+          blood build control.main --frozen -o wb-control.exe || exit /b 1
           blood build find.main --frozen -o wb-find.exe || exit /b 1
           blood build bar.main --frozen -o wb-bar.exe || exit /b 1
           blood build launcher.main --frozen -o wb-launcher.exe || exit /b 1
@@ -47,13 +47,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Probe exit $LASTEXITCODE" }
           $result = .\wb-find.exe packages srch
           if ($LASTEXITCODE -ne 0 -or $result -ne 'search') { throw 'Directory query failed' }
-      - name: Collect experimental Windows builds
+          .\tools\test-index.ps1
+          .\tools\test-windows.ps1
+      - name: Collect Windows companion tools
         shell: pwsh
         run: |
-          $files = 'winprobe.exe', 'gallery.exe', 'wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe'
+          $files = 'wb-control.exe', 'wb-find.exe', 'wb-bar.exe', 'wb-launcher.exe'
           New-Item -ItemType Directory -Path out | Out-Null
           # Match the largest ICO image against the embedded PE resource.
-          $ico = [IO.File]::ReadAllBytes((Resolve-Path examples/gallery/WinBlood.ico).Path)
+          $ico = [IO.File]::ReadAllBytes((Resolve-Path tools/control/WinBlood.ico).Path)
           $image = [Convert]::ToHexString($ico, [BitConverter]::ToInt32($ico, 18), [BitConverter]::ToInt32($ico, 14))
           foreach ($file in $files) {
             if ((Get-Item $file).VersionInfo.ProductName -ne 'WinBlood') {
@@ -63,24 +65,25 @@ jobs:
             if (![Convert]::ToHexString($binary).Contains($image)) { throw "Missing icon in $file" }
             Copy-Item $file out
           }
-          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md, tools/install.ps1 out
-          Get-FileHash $files -Algorithm SHA256 | ForEach-Object {
+          Copy-Item README.md, LICENSE, THIRD_PARTY_NOTICES.md out
+          Get-FileHash ($files + @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md')) -Algorithm SHA256 | ForEach-Object {
             "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
           } | Set-Content out/WinBlood-Checksums.txt -Encoding utf8
           Compress-Archive -Path out/* -DestinationPath WinBlood-win-x64.zip -Force
           Copy-Item WinBlood-win-x64.zip out/WinBlood-win-x64.zip
           .\tools\build-setup-exe.ps1 -SourceDir out -OutputExe out/WinBlood-Setup-x64.exe
-      - name: Upload tested developer tools
+          .\tools\test-package.ps1 -Setup out/WinBlood-Setup-x64.exe
+      - name: Upload tested companion tools
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: WinBlood-experimental-x64
+          name: WinBlood-companion-x64
           path: out/
           if-no-files-found: error
           retention-days: 14
       - name: Download packaged tools
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: WinBlood-experimental-x64
+          name: WinBlood-companion-x64
           path: verified
       - name: Verify downloaded checksums
         shell: pwsh
@@ -92,73 +95,4 @@ jobs:
           foreach ($line in $expected) {
             $digest, $file = $line -split '  ', 2
             if ((Get-FileHash "verified/$file").Hash -ne $digest) { throw "Checksum mismatch for $file" }
-          }
-      - name: Publish release with installation and changelog
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $isTag = $env:GITHUB_REF.StartsWith('refs/tags/')
-          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
-          $tag = if ($isTag) { $env:GITHUB_REF_NAME } else { 'experimental' }
-          $title = if ($isTag) { "WinBlood $($env:GITHUB_REF_NAME)" } else { "WinBlood Experimental ($shortSha)" }
-
-          $changelog = if (Test-Path CHANGELOG.md) { Get-Content CHANGELOG.md -Raw } else { 'See commit history.' }
-          $checksums = Get-Content out/WinBlood-Checksums.txt -Raw
-          $commits = (git log -n 10 --pretty=format:'- %h %s' 2>$null) -join "`n"
-
-          $notes = @(
-            '## Installation (Windows x64)'
-            ''
-            '### Option 1: Setup Executable'
-            '1. Download `WinBlood-Setup-x64.exe` from the assets below and run it.'
-            '2. It verifies checksums, installs to `%LOCALAPPDATA%\Programs\WinBlood`, and adds it to your User `PATH`.'
-            ''
-            '### Option 2: Portable ZIP'
-            '1. Download `WinBlood-win-x64.zip` and extract it.'
-            '2. Run `.\install.ps1` in PowerShell (or `.\install.ps1 -Uninstall` to remove).'
-            ''
-            'Open a new terminal and run `wb-find.exe`, `winprobe.exe`, or `gallery.exe`.'
-            ''
-            $changelog
-            ''
-            '## SHA-256 Checksums'
-            ''
-            '```text'
-            $checksums.TrimEnd()
-            '```'
-            ''
-            '## Recent Commits'
-            ''
-            $commits
-          ) -join "`n"
-          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
-
-          $assets = @(
-            'out/WinBlood-Setup-x64.exe',
-            'out/WinBlood-win-x64.zip',
-            'out/wb-find.exe',
-            'out/wb-bar.exe',
-            'out/wb-launcher.exe',
-            'out/winprobe.exe',
-            'out/gallery.exe',
-            'out/WinBlood-Checksums.txt',
-            'out/install.ps1'
-          )
-
-          $exists = $false
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) { $exists = $true }
-
-          if ($exists) {
-            if (-not $isTag) {
-              gh api -X PATCH "repos/$($env:GITHUB_REPOSITORY)/git/refs/tags/$tag" -f sha="$($env:GITHUB_SHA)" -F force=true | Out-Null
-            }
-            gh release upload $tag @assets --clobber
-            gh release edit $tag --title $title --notes-file release-notes.md
-          } elseif ($isTag -and -not $tag.Contains('-')) {
-            gh release create $tag --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @assets
-          } else {
-            gh release create $tag --prerelease --title $title --notes-file release-notes.md --target $env:GITHUB_SHA @assets
           }

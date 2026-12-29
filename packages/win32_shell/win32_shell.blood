@@ -59,14 +59,34 @@ const GW_HWNDNEXT: u32 = 2
 const SW_SHOWNORMAL: i32 = 1
 const SW_RESTORE: i32 = 9
 
+@repr(C) @derive(Copy)
+pub struct Memory {
+    pub size: u32 = 64
+    pub load: u32 = 0
+    pub total: u64 = 0
+    pub available: u64 = 0
+    pub page: u64 = 0
+    pub page_free: u64 = 0
+    pub virtual_size: u64 = 0
+    pub virtual_free: u64 = 0
+    pub extended: u64 = 0
+}
+
 pub extern service ShellApi {
+    fn module_name(module: u64, @ptr mut buffer: [u16], size: u32) -> u32 = "GetModuleFileNameW";
+    fn memory(mut info: Memory) -> i32 = "GlobalMemoryStatusEx";
+    fn disk(@ptr path: [u16], mut available: u64, mut total: u64, mut free: u64) -> i32 = "GetDiskFreeSpaceExW";
     fn app_bar(msg: u32, mut data: AppBarData) -> u64 = "SHAppBarMessage";
     fn shell_exec(hwnd: u64, @ptr op: [u16], @ptr file: [u16], @ptr params: [u16], @ptr dir: [u16], show: i32) -> u64 = "ShellExecuteW";
     fn metrics(index: i32) -> i32 = "GetSystemMetrics";
     fn local_time(mut st: SystemTime) = "GetLocalTime";
+    fn owner(hwnd: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId";
+    fn pid() -> u32 = "GetCurrentProcessId";
+    fn position(hwnd: u64, after: u64, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32 = "SetWindowPos";
     fn top_window(hwnd: u64) -> u64 = "GetTopWindow";
     fn next_window(hwnd: u64, cmd: u32) -> u64 = "GetWindow";
     fn window_text(hwnd: u64, @ptr mut buf: [u16], max_count: i32) -> i32 = "GetWindowTextW";
+    fn is_iconic(hwnd: u64) -> i32 = "IsIconic";
     fn is_visible(hwnd: u64) -> i32 = "IsWindowVisible";
     fn set_foreground(hwnd: u64) -> i32 = "SetForegroundWindow";
     fn show_window(hwnd: u64, cmd: i32) -> i32 = "ShowWindow";
@@ -118,6 +138,11 @@ pub fn bar_rect_for(screen: ScreenSize, edge: u32, thickness: i32) -> Rect {
     }
 }
 
+pub fn owned(hwnd: u64) -> bool needs { ShellApi } {
+    let pid: u32 = 0
+    hwnd != 0 && ShellApi.owner(hwnd,mut pid) != 0 && pid == ShellApi.pid()
+}
+
 pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect needs { ShellApi } {
     let screen = screen_size()
     let desired = bar_rect_for(screen, edge, thickness)
@@ -130,7 +155,7 @@ pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect needs { ShellAp
                 edge: edge
                 rc: desired
             }
-            let _ = ShellApi.app_bar(ABM_NEW, mut data)
+            if ShellApi.app_bar(ABM_NEW, mut data) == 0 { return Rect {} }
             let _ = ShellApi.app_bar(ABM_QUERYPOS, mut data)
             if edge == ABE_TOP {
                 data.rc.bottom = data.rc.top + thickness
@@ -142,7 +167,12 @@ pub fn reserve_bar(hwnd: u64, edge: u32, thickness: i32) -> Rect needs { ShellAp
                 data.rc.left = data.rc.right - thickness
             }
             let _ = ShellApi.app_bar(ABM_SETPOS, mut data)
-            data.rc
+            let rc = data.rc
+            if ShellApi.position(hwnd,0,rc.left,rc.top,rc.right - rc.left,rc.bottom - rc.top,20) == 0 {
+                let _ = ShellApi.app_bar(ABM_REMOVE, mut data)
+                return Rect {}
+            }
+            rc
         }
         _ => desired
     }
@@ -164,7 +194,15 @@ pub fn launch(path: str, args: str) -> bool needs { ShellApi } {
     match std.os.target() {
         .Windows => {
             let op = try { win.wide("open")? } catch { std.Malformed { .. } => return false }
-            let file = try { win.wide(path)? } catch { std.Malformed { .. } => return false }
+            let resolved = if path == "wb-control.exe" || path == "wb-bar.exe" || path == "wb-launcher.exe" || path == "wb-find.exe" {
+                let buffer = Vec.filled<u16>(32768, 0)
+                let size = ShellApi.module_name(0, mut buffer, 32768)
+                if size == 0 || size >= 32768 { return false }
+                let exe = try { std.utf16.utf16_to_utf8_strict(buffer[0..size.to_u64()])? } catch { std.Malformed { .. } => return false }
+                let dir = try { std.path.parent(exe)? } catch { std.NotFound { .. } => return false }
+                std.path.join(dir, path)
+            } else { path.clone() }
+            let file = try { win.wide(resolved)? } catch { std.Malformed { .. } => return false }
             let params = try { win.wide(args)? } catch { std.Malformed { .. } => return false }
             let dir = try { win.wide("")? } catch { std.Malformed { .. } => return false }
             ShellApi.shell_exec(0, op, file, params, dir, SW_SHOWNORMAL) > 32
@@ -180,18 +218,19 @@ pub fn list_visible_windows() -> Vec<WindowInfo> needs { ShellApi } {
             let hwnd = ShellApi.top_window(0)
             let count: u64 = 0
             while hwnd != 0 && count < 512 {
-                if ShellApi.is_visible(hwnd) != 0 {
+                let current = hwnd
+                hwnd = ShellApi.next_window(current, GW_HWNDNEXT)
+                count += 1
+                if ShellApi.is_visible(current) != 0 {
                     let buf = Vec.filled<u16>(256, 0)
-                    let len = ShellApi.window_text(hwnd, mut buf, 256)
+                    let len = ShellApi.window_text(current, mut buf, 256)
                     if len > 0 {
                         let title = try { std.utf16.utf16_to_utf8_strict(buf[0..len.to_u64()])? } catch { std.Malformed { .. } => continue }
                         if !title.is_empty() {
-                            out.push(WindowInfo { hwnd: hwnd, title: title })
+                            out.push(WindowInfo { hwnd: current, title: title })
                         }
                     }
                 }
-                hwnd = ShellApi.next_window(hwnd, GW_HWNDNEXT)
-                count += 1
             }
             move out
         }
@@ -203,7 +242,9 @@ pub fn focus_window(hwnd: u64) -> bool needs { ShellApi } {
     if hwnd == 0 { return false }
     match std.os.target() {
         .Windows => {
-            let _ = ShellApi.show_window(hwnd, SW_RESTORE)
+            if ShellApi.is_iconic(hwnd) != 0 {
+                let _ = ShellApi.show_window(hwnd, SW_RESTORE)
+            }
             ShellApi.set_foreground(hwnd) != 0
         }
         _ => false
@@ -211,6 +252,7 @@ pub fn focus_window(hwnd: u64) -> bool needs { ShellApi } {
 }
 
 test "Win32 x64 ABI struct layouts" {
+    assert std.mem.size_of<Memory>() == 64
     assert std.mem.size_of<Rect>() == 16
     assert std.mem.align_of<Rect>() == 4
     assert std.mem.size_of<AppBarData>() == 48
@@ -227,4 +269,17 @@ test "bar_rect_for and format_clock helpers" {
     assert bot == Rect { left: 0, top: 1040, right: 1920, bottom: 1080 }
     let st = SystemTime { hour: 9, minute: 5 }
     assert format_clock(st) == "09:05"
+}
+
+pub fn resources(path: str) -> str needs { ShellApi } {
+    let mem = Memory {}
+    let ram = if ShellApi.memory(mut mem) != 0 {
+        "Memory   ${mem.load}% in use   /   ${mem.available / 1048576} MiB available"
+    } else { "Memory unavailable" }
+    let wide = try { win.wide(path)? } catch { std.Malformed { .. } => return ram }
+    let available: u64 = 0
+    let total: u64 = 0
+    let free: u64 = 0
+    if ShellApi.disk(wide, mut available, mut total, mut free) == 0 { return ram }
+    "${ram}      Drive   ${available / 1073741824} of ${total / 1073741824} GiB available"
 }

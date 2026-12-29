@@ -144,7 +144,12 @@ pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
     for i in 0..text.len() {
         bytes.push(text.byte(i))
     }
-    try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
+    let temp = std.path.join(dir,"settings.tmp")
+    try {
+        std.sys.Fs.write(temp,bytes)?
+        std.sys.Fs.rename(temp,path)?
+        true
+    } catch { std.sys.IoError { .. } => false }
 }
 
 test "config roundtrip preserves all fields" {

@@ -1,0 +1,108 @@
+namespace control
+
+fn content(s: State,p: theme.Palette,heading: ui.StyleId,text: ui.StyleId,dim: ui.StyleId,mut v: ui.View<Msg>) {
+    let q = s.filter.trim().lower()
+    let count: u64 = 0
+    match s.page {
+        .Home => {
+            v.text("welcome","Desktop tools",heading)
+            v.text("stats",s.resources,text)
+            v.text("details","${s.apps.count()} applications and shortcuts   /   ${theme.style_label(s.cfg.style)}",dim)
+            button(mut v,p,"launcher","Search applications",false,.Open("wb-launcher.exe"))
+            button(mut v,p,"bar","Open desktop bar",false,.Open("wb-bar.exe"))
+            button(mut v,p,"task","Windows Task Manager",false,.Open("taskmgr.exe"))
+            button(mut v,p,"disk","Windows storage cleanup",false,.Open("ms-settings:storagesense"))
+            v.text("index","Local file search",heading)
+            v.text("scope","Index filenames in Documents, Downloads, Pictures and Desktop on this PC.",dim)
+            v.text("limit","Up to 30,000 files. Reopen search and enter / followed by a name.",dim)
+            button(mut v,p,"build_index","Build or refresh index",false,.IndexFiles)
+            button(mut v,p,"remove_index","Delete local index",false,.ClearIndex)
+            v.text("note","The bar runs alongside Explorer. Use Quit on the bar to close it.",dim)
+        }
+        .Apps => {
+            for i in 0..s.apps.count() {
+                if s.apps.get(i) is .Some(app) {
+                    if !q.is_empty() && !app.name.lower().contains(q) { continue }
+                    button(mut v,p,"app_${i}",app.name,false,.Open(app.target.clone()))
+                    count += 1
+                }
+            }
+        }
+        .Windows => {
+            v.text("window_title","Switch windows",heading)
+            for i in 0..s.windows.len() {
+                let w = s.windows[i]
+                button(mut v,p,"win_${i}",w.title,false,.Focus(w.hwnd))
+                count += 1
+            }
+        }
+        .Files => {
+            for i in 0..s.files.len() {
+                let f = s.files[i]
+                if f.name == "." || f.name == ".." || f.hidden { continue }
+                if !q.is_empty() && !f.name.lower().contains(q) { continue }
+                let path = std.path.join(s.path,f.name)
+                if f.kind == .Dir {
+                    button(mut v,p,"dir_${i}","Folder   /   ${f.name}",false,.Browse(move path))
+                } else {
+                    button(mut v,p,"file_${i}",f.name,false,.Open(move path))
+                }
+                count += 1
+            }
+        }
+        .Appearance => {
+            v.text("color","Color theme",heading)
+            button(mut v,p,"Oxid",theme.style_label(.Oxid),s.cfg.style == .Oxid,.Style(.Oxid))
+            button(mut v,p,"Win11Dark",theme.style_label(.Win11Dark),s.cfg.style == .Win11Dark,.Style(.Win11Dark))
+            button(mut v,p,"Win11Light",theme.style_label(.Win11Light),s.cfg.style == .Win11Light,.Style(.Win11Light))
+            button(mut v,p,"Terminal",theme.style_label(.Terminal),s.cfg.style == .Terminal,.Style(.Terminal))
+            button(mut v,p,"Ruby",theme.style_label(.Ruby),s.cfg.style == .Ruby,.Style(.Ruby))
+            button(mut v,p,"Lagoon",theme.style_label(.Lagoon),s.cfg.style == .Lagoon,.Style(.Lagoon))
+            v.text("edge","Bar position and height",text)
+            v.row("edge_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                button(mut v,p,"Top","Top",s.cfg.bar_edge == .Top,.Edge(.Top))
+                button(mut v,p,"Bottom","Bottom",s.cfg.bar_edge == .Bottom,.Edge(.Bottom))
+                button(mut v,p,"h40","40 px",s.cfg.bar_height == 40,.Height(40))
+                button(mut v,p,"h48","48 px",s.cfg.bar_height == 48,.Height(48))
+                button(mut v,p,"h56","56 px",s.cfg.bar_height == 56,.Height(56))
+            }
+            button(mut v,p,"reset","Restore defaults",false,.Reset)
+        }
+        .Settings => {
+            v.text("sys","Open Windows Settings",heading)
+            button(mut v,p,"display","Displays and brightness",false,.Open("ms-settings:display"))
+            button(mut v,p,"sound","Sound and volume",false,.Open("ms-settings:sound"))
+            button(mut v,p,"network-wifi","Wi-Fi",false,.Open("ms-settings:network-wifi"))
+            button(mut v,p,"bluetooth","Bluetooth",false,.Open("ms-settings:bluetooth"))
+            button(mut v,p,"powersleep","Power and sleep",false,.Open("ms-settings:powersleep"))
+            button(mut v,p,"notifications","Notifications",false,.Open("ms-settings:notifications"))
+            button(mut v,p,"appsfeatures","Installed apps",false,.Open("ms-settings:appsfeatures"))
+            button(mut v,p,"startupapps","Startup apps",false,.Open("ms-settings:startupapps"))
+            button(mut v,p,"windowsupdate","Windows Update",false,.Open("ms-settings:windowsupdate"))
+            button(mut v,p,"personalization-background","Wallpaper",false,.Open("ms-settings:personalization-background"))
+            button(mut v,p,"storagesense","Storage",false,.Open("ms-settings:storagesense"))
+        }
+    }
+    if count == 0 && (s.page == .Files || s.page == .Apps || s.page == .Windows) {
+        v.text("empty","No visible items match.",dim)
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
+        let home = std.sys.Env.var("USERPROFILE").unwrap_or(".")
+        let state = State {
+            home: home.clone()
+            path: home.clone()
+            resources: win32_shell.resources(home)
+            cfg: theme.load_config()
+            apps: app_catalog.AppCatalog.build()
+            files: Vec.new<std.sys.DirEntry>()
+            windows: Vec.new<win32_shell.WindowInfo>()
+        }
+        ui.run("WinBlood Control Center",940.0,640.0,move state,draw,|mut s, move msg, move cmds| -> ui.Cmds<Msg> {
+            apply(mut s, move msg)
+            move cmds
+        })
+    }
+}

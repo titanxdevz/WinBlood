@@ -84,7 +84,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
         v.row("search_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             v.field(
                 "search",
-                "Search apps, = math (e.g. = 12 * 4), or commands (settings, bar, find, exit)...",
+                "Search apps, /filename or = 12 * 4",
                 s.query,
                 ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 } },
                 |move text: str| -> Msg { .QueryChanged(move text) }
@@ -99,7 +99,9 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 
         v.scroll("results_scroll", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_st }) { mut v =>
             if s.results.is_empty() {
-                v.text("empty", "No matching apps, math expressions, or commands.", dim_st)
+                if s.query.starts_with("/") {
+                    v.text("empty", "No matches in ${s.files.paths.len()} files. Refresh the index in Control Center.", dim_st)
+                } else { v.text("empty", "No matching applications or commands.", dim_st) }
             } else {
                 for i in 0..s.results.len() {
                     let item = s.results[i]

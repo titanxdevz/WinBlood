@@ -1,4 +1,21 @@
-# Implementation status
+# WinBlood companion build
+
+The consumer package contains four native Blood programs. Explorer remains the shell. The developer gallery and Win32 probe stay outside the package. Push builds have read-only repository permissions and produce CI artifacts without publishing a release.
+
+## Local evidence
+
+On Windows x64 with Blood 0.0.25, Clang 19.1.7 and the Windows 10.0.26100 SDK, the frozen source check and 27 native tests passed. Lint returned two advisory messages for the developer gallery. The Control Center, launcher, bar, directory search and hidden Win32 probe linked locally. The probe returned zero and the directory query matched search.
+
+Temporary-directory checks covered index replacement, excluded folders, Unicode and duplicate names, rejected relative roots, clean installation, reinstallation, collision refusal, preservation of edited and unrelated files, and removal. Installer tests invoke the packaged installation engine with all profile integrations disabled. The hidden WARP smoke run observed roughly 104 MiB for Control Center and 103 MiB for launcher at five seconds. These snapshots are not idle benchmarks or interactive UI tests.
+
+## Still open
+
+- Interactive rendering, accessibility, keyboard, high-DPI and multi-monitor validation. The companion bar has not been registered on the development desktop.
+- File indexing is an opt-in bounded snapshot. Live indexing, cancellation, status reporting, concurrent rebuild protection and redirected known folders need work.
+- Standard Windows programs handle system settings, file operations, cleanup, task management and photos. Desktop replacement, integrated tray, global shortcuts, an independent recovery service, automatic updates, custom window layouts and a full file manager are outstanding.
+- Signing, upgrades from legacy manifests, rollback after power loss, live shortcut integration, Windows 10 and 11 VM validation, stress and performance gates remain open. Do not label this build production-ready.
+
+## Earlier development record
 
 Phase 0 is open. The gallery and search code are early experiments. No version has been released.
 

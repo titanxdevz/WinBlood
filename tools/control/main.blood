@@ -1,0 +1,142 @@
+namespace control
+
+@derive(Copy, Eq)
+enum Page { Home, Apps, Files, Windows, Appearance, Settings }
+
+enum Msg {
+    Visit(Page)
+    Open(str)
+    Browse(str)
+    Up
+    Refresh
+    IndexFiles
+    ClearIndex
+    Focus(u64)
+    Style(theme.StyleId)
+    Edge(theme.BarEdge)
+    Height(i32)
+    Reset
+    Filter(str)
+}
+
+struct State {
+    cfg: theme.Config
+    page: Page = .Home
+    status: str = ""
+    path: str
+    home: str
+    filter: str = ""
+    resources: str = ""
+    files: Vec<std.sys.DirEntry>
+    windows: Vec<win32_shell.WindowInfo>
+    apps: app_catalog.AppCatalog
+}
+
+fn browse(mut s: State, path: str) needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(path)? } catch {
+        std.sys.IoError { .. } => {
+            s.status = "Cannot read this folder. Check access or reconnect the drive."
+            return
+        }
+    }
+    s.files = move entries
+    s.path = path.clone()
+    s.filter = ""
+    s.page = .Files
+}
+
+fn apply(mut s: State, move msg: Msg) needs { std.sys.Fs, std.sys.Env, win32_shell.ShellApi } {
+    s.status = ""
+    let old = s.cfg
+    match move msg {
+        .Visit(page) => {
+            s.page = page
+            s.filter = ""
+            if page == .Files {
+                let path = s.path.clone()
+                browse(mut s, path)
+            }
+        }
+        .Filter(text) => s.filter = move text
+        .Open(target) => if !win32_shell.launch(target, "") { s.status = "Windows could not open this item." }
+        .Browse(path) => browse(mut s, path)
+        .Up => {
+            let path = try { std.path.parent(s.path)? } catch { std.NotFound { .. } => return }
+            if !path.is_empty() { browse(mut s, path) }
+        }
+        .IndexFiles => {
+            s.status = if win32_shell.launch("wb-find.exe","--index") { "Indexing requested. Reopen search after it finishes." } else { "Could not start indexing." }
+        }
+        .ClearIndex => {
+            s.status = if file_index.clear() { "Index removed. Reopen search." } else { "Could not remove index." }
+        }
+        .Refresh => {
+            if s.page == .Files {
+                let path = s.path.clone()
+                browse(mut s, path)
+            }
+            if s.page == .Apps { s.apps = app_catalog.AppCatalog.build() }
+        }
+        .Focus(hwnd) => if !win32_shell.focus_window(hwnd) { s.status = "Could not activate window. Refresh the list." }
+        .Style(id) => { s.cfg.style = id; s.cfg.light_override = id == .Win11Light }
+        .Height(height) => s.cfg.bar_height = height
+        .Edge(edge) => s.cfg.bar_edge = edge
+        .Reset => s.cfg = theme.Config.default()
+    }
+    if s.cfg != old {
+        if theme.save_config(s.cfg) { s.status = "Saved. Reopen the bar and launcher to apply changes." }
+        else { s.cfg = old; s.status = "Unable to save your preferences." }
+    }
+    if s.page == .Windows { s.windows = win32_shell.list_visible_windows() }
+    if s.page == .Home { s.resources = win32_shell.resources(s.home) }
+}
+
+fn button(mut v: ui.View<Msg>, p: theme.Palette, id: str, label: str, active: bool, move msg: Msg) {
+    ui.kit.button(mut v, id, label, ui.kit.ButtonStyle {
+        kind: if active { .Primary } else { .Secondary }
+        size: .Md
+        radius: p.radius
+    }, theme.ui_theme(p), move msg)
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = theme.palette_for_config(s.cfg)
+    let surface = v.style(ui.Style { bg: .Some(theme.rgba(p.bg, 1.0)), pad: ui.Insets.all(22.0) })
+    let panel = v.style(ui.Style { bg: .Some(theme.rgba(p.surface, 1.0)), pad: ui.Insets.all(18.0), radius: p.radius })
+    let heading = v.style(ui.Style { font: ui.Font.sized(21.0, ui.FACE_SEMIBOLD), color: .Some(theme.rgba(p.text, 1.0)) })
+    let text = v.style(ui.Style { color: .Some(theme.rgba(p.text, 1.0)) })
+    let dim = v.style(ui.Style { color: .Some(theme.rgba(p.dim, 1.0)) })
+    v.col("control", ui.Box { w: .Fill, h: .Fill, gap: 16.0, style: surface }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("brand", "WinBlood", heading)
+            v.text("status", s.status, text)
+            button(mut v,p,"refresh","Refresh",false,.Refresh)
+        }
+        v.row("body", ui.Box { w: .Fill, h: .Fill, gap: 18.0 }) { mut v =>
+            v.col("navigation", ui.Box { w: .Fixed { pt: 158.0 }, h: .Fill, gap: 10.0 }) { mut v =>
+                button(mut v,p,"home","Overview",s.page == .Home,.Visit(.Home))
+                button(mut v,p,"apps","Applications",s.page == .Apps,.Visit(.Apps))
+                button(mut v,p,"files","Files",s.page == .Files,.Visit(.Files))
+                button(mut v,p,"windows","Windows",s.page == .Windows,.Visit(.Windows))
+                button(mut v,p,"theme","Appearance",s.page == .Appearance,.Visit(.Appearance))
+                button(mut v,p,"settings","System",s.page == .Settings,.Visit(.Settings))
+            }
+            v.col("page", ui.Box { w: .Fill, h: .Fill, style: panel, gap: 12.0 }) { mut v =>
+                if s.page == .Files || s.page == .Apps {
+                    if s.page == .Files {
+                        v.row("address", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                            button(mut v,p,"up","Up",false,.Up)
+                            button(mut v,p,"profile","Home",false,.Browse(s.home.clone()))
+                            button(mut v,p,"explore","Open in Explorer",false,.Open(s.path.clone()))
+                        }
+                        v.text("path",s.path,text)
+                    }
+                    v.field("filter","Filter by name",s.filter,ui.FieldSpec { w: .Fill, h: .Fixed { pt: 36.0 } },|move q: str| -> Msg { .Filter(move q) })
+                }
+                v.scroll("content", ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                    content(s,p,heading,text,dim,mut v)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,117 @@
+namespace file_index
+
+pub struct Index {
+    pub names: search.Catalog
+    pub paths: Vec<str>
+}
+
+pub fn empty() -> Index {
+    Index { names: search.Catalog.new(), paths: Vec.new<str>() }
+}
+
+const MAX_FILES: u64 = 30000
+const MAX_BYTES: u64 = 8388608
+
+fn location() -> Option<str> needs { std.sys.Env } {
+    let base = std.sys.Env.var("LOCALAPPDATA").unwrap_or("")
+    if base.is_empty() { return .None }
+    .Some(std.path.join(base,"WinBlood"))
+}
+
+struct Scan {
+    data: Vec<u8>
+    count: u64 = 0
+    dirs: u64 = 0
+    partial: bool = false
+}
+
+fn collect(mut scan: Scan, dir: str, depth: u64) needs { std.sys.Fs } {
+    if depth > 24 || scan.dirs >= 10000 { scan.partial = true; return }
+    scan.dirs += 1
+    let entries = try { std.sys.Fs.list(dir)? } catch {
+        std.sys.IoError { .. } => { scan.partial = true; return }
+    }
+    for entry in entries {
+        if scan.count >= MAX_FILES || scan.data.len() >= MAX_BYTES { scan.partial = true; return }
+        if entry.hidden || entry.name.starts_with(".") || entry.name == "node_modules" { continue }
+        let path = std.path.join(dir,entry.name)
+        if entry.kind == .Dir {
+            collect(mut scan,path,depth + 1)
+        } else if entry.kind == .File && !path.contains("\n") && !path.contains("\r") {
+            if scan.data.len() + path.len() + 1 > MAX_BYTES { scan.partial = true; return }
+            for i in 0..path.len() { scan.data.push(path.byte(i)) }
+            scan.data.push(10)
+            scan.count += 1
+        }
+    }
+}
+
+pub fn rebuild(root: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let dir = match location() { .Some(path) => path, .None => return 1 }
+    let scan = Scan { data: Vec.new<u8>() }
+    if root.is_empty() {
+        let home = std.sys.Env.var("USERPROFILE").unwrap_or("")
+        if home.is_empty() { return 1 }
+        for folder in ["Documents","Downloads","Pictures","Desktop"] {
+            collect(mut scan,std.path.join(home,folder),0)
+        }
+    } else {
+        if root.len() < 3 || root.byte(1) != 58 || (root.byte(2) != 92 && root.byte(2) != 47) {
+            std.sys.Stdio.eprintln("Use a full local drive path.")
+            return 2
+        }
+        collect(mut scan,root,0)
+    }
+    if scan.count == 0 && scan.partial { return 1 }
+    std.sys.Fs.make_dir_all(dir)?
+    let temp = std.path.join(dir,"files.tmp")
+    std.sys.Fs.write(temp,scan.data)?
+    std.sys.Fs.rename(temp,std.path.join(dir,"files.txt"))?
+    std.sys.Stdio.write_out("Indexed ${scan.count} files\n")?
+    if scan.partial { std.sys.Stdio.eprintln("Some folders or files were skipped.") }
+    0
+}
+
+pub fn clear() -> bool needs { std.sys.Fs, std.sys.Env } {
+    let dir = match location() { .Some(path) => path, .None => return false }
+    let path = std.path.join(dir,"files.txt")
+    try {
+        if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+fn parse(raw: str) -> Index {
+    let index = empty()
+    let start: u64 = 0
+    for i in 0..raw.len() {
+        if raw.byte(i) != 10 { continue }
+        let path = raw[start..i].trim()
+        start = i + 1
+        if path.len() < 4 || path.byte(1) != 58 || (path.byte(2) != 92 && path.byte(2) != 47) { continue }
+        let name = try { std.path.file_name(path)? } catch { std.NotFound { .. } => continue }
+        search.Catalog.add(mut index.names,name)
+        index.paths.push(path.clone())
+        if index.paths.len() >= MAX_FILES { break }
+    }
+    move index
+}
+
+pub fn load() -> Index needs { std.sys.Fs, std.sys.Env } {
+    let dir = match location() { .Some(path) => path, .None => return empty() }
+    let path = std.path.join(dir,"files.txt")
+    let stat = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { .. } => return empty() }
+    if stat.len > MAX_BYTES { return empty() }
+    let raw = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => return empty()
+        std.Malformed { .. } => return empty()
+    }
+    parse(raw)
+}
+
+test "parse drops incomplete, relative and protocol paths and matches duplicate basenames" {
+    let idx = parse("C:/a/test.txt\nD:/b/Test.txt\nbad\nhttps://example.org\nC:/incomplete")
+    assert idx.paths.len() == 2
+    assert idx.names.lookup("test",10).len() == 2
+    assert idx.names.lookup("test",1).len() == 1
+}

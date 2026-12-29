@@ -3,6 +3,9 @@ namespace find
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let root = std.sys.Env.arg(0).unwrap_or("")
     let query = std.sys.Env.arg(1).unwrap_or("")
+    if root == "--index" && std.sys.Env.arg(2) is .None {
+        return file_index.rebuild(query)?
+    }
     if root.is_empty() || query.trim().is_empty() || std.sys.Env.arg(2) is Option.Some(_) {
         std.sys.Stdio.eprintln("Usage: wb-find DIRECTORY QUERY")
         return 2

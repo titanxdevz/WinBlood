@@ -1,46 +1,53 @@
 ![WinBlood](assets/branding/banner.svg)
 
-**WinBlood** is an experimental desktop environment for Windows 10 and 11 x64. Its native utilities are written in Blood. Search runs locally, without an account or saved query history.
+WinBlood is a set of native desktop tools for Windows x64 written in [Blood](https://blood-lang.org). It runs alongside Explorer. The companion build is unsigned and has not passed full desktop compatibility testing.
 
-[Blood](https://blood-lang.org) · [Win32](https://github.com/topics/win32) · [Desktop environments](https://github.com/topics/desktop-environment) · [Fuzzy search](https://github.com/topics/fuzzy-search) · [Brand assets](assets/branding)
+## Run it
 
-The project is in compatibility testing. There is no installer or portable desktop release yet.
+Choose a successful [Windows x64 build](https://github.com/titanxdevz/WinBlood/actions/workflows/windows.yml) for the commit you want. Download the WinBlood-companion-x64 artifact while signed in to GitHub and extract it. The older experimental GitHub release contains different software.
 
-## What runs today
+- **Portable** — Extract WinBlood-win-x64.zip into a new folder and open wb-control.exe. Keep all four programs together. Preferences and optional file paths are still stored under %LOCALAPPDATA%\WinBlood.
+- **Per-user installation** — Run WinBlood-Setup-x64.exe. Choose your shortcuts. PATH integration is optional. Software rendering, if selected, sets BLOOD_UI_FORCE_WARP for the Windows user and may affect other Blood apps.
+- **Removal** — Close the apps and run the same setup executable with /uninstall. Changed files, unrelated files and preferences stay in place. Remove the optional index in Control Center before uninstalling. Older experimental installations have a different manifest. Keep them in a separate folder.
 
-- **wb-find** searches names in one directory, including subdirectory names. It returns up to 20 matches in order of exact, prefix, substring, adjacent swap and subsequence matches. It runs locally and stores no history. Verified on Linux and in Windows CI.
-- **winprobe** exercises a hidden Win32 window, native callback, COM, graphics factories, DPI, monitor lookup and process enumeration. The [Windows x64 smoke test](https://github.com/titanxdevz/WinBlood/actions/runs/52264244889) passed on a hosted runner.
-- **gallery** uses Blood UI to exercise light and graphite surfaces, compact spacing, a switch, checkbox and reset button. Visual and accessibility checks are pending.
+No compiler or developer tools are required to run the packaged programs.
 
-## Experimental downloads
+## Everyday use
 
-Open a successful [Windows x64 run](https://github.com/titanxdevz/WinBlood/actions/workflows/windows.yml) and download **WinBlood-experimental-x64** under Artifacts. Sign in to GitHub to download. Archives expire after 14 days. Extract the ZIP and compare the executable hashes with WinBlood-Checksums.txt using PowerShell Get-FileHash. These unsigned developer builds include the probe, gallery and search tool.
+| Program | Controls |
+|---|---|
+| wb-control.exe | Browse your user folder, filter apps and files, switch windows, inspect memory and drive space, choose colors and bar position, and open Windows settings pages. Refresh updates the current view. |
+| wb-launcher.exe | Search installed shortcuts and built-in utilities. Type = 6 * 7 for arithmetic or /report to find indexed files. Use the arrow keys and Enter to select, or Escape to close. File results open the containing folder. |
+| wb-bar.exe | A primary-display companion bar with Search, a window switcher, Control Center and clock. More cycles through windows. Quit closes the bar. Reopen after editing appearance. |
+| wb-find.exe | Run `wb-find.exe DIRECTORY QUERY` to rank names in one folder. Run `wb-find.exe --index "D:\Projects"` to replace the optional local index with a custom directory. |
 
-## Build on Windows
+### Local file search
 
-Use a standard development account, Git with LF checkout, PowerShell 7, LLVM with Clang 19 and lld-link, Visual Studio Build Tools with desktop C++ tools, and the Windows SDK. These are developer requirements. Open an x64 Native Tools prompt and start PowerShell there.
+In Overview, select **Build or refresh index** to scan the Documents, Downloads, Pictures and Desktop folders directly under your user profile. Redirected folders may need a custom directory. Reopen the launcher after scanning. The index contains full paths in plain text in %LOCALAPPDATA%\WinBlood\files.txt. File contents and queries are not saved.
 
-Download the [Blood 0.0.25 Windows archive](https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip). Verify its SHA-256 against `5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914`, extract it intact and add its bin directory to PATH. From the checkout root run
+This is a manual snapshot. Rebuilding replaces the previous snapshot. Hidden entries, dot-prefixed names and node_modules are skipped. The scan stops at 30,000 files, 8 MiB of paths, 10,000 directories or 24 nested levels. Inaccessible folders can produce incomplete results. Leave the scan to finish before deleting the index or starting another scan.
+
+### Scope
+
+Explorer, the Windows taskbar and Windows Search remain available. The System page opens Windows settings. The Files page browses and opens items. Windows handles file operations, photos, cleanup and task management. Full shell replacement, automatic startup, background updates, crash recovery and a multi-monitor taskbar are not provided by this build.
+
+## Build and test
+
+Use Git with LF checkout, Visual Studio C++ Build Tools, the Windows SDK, Clang 19, lld-link and [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25). The [workflow](.github/workflows/windows.yml) pins the compiler archive SHA-256 and contains the packaging commands. In an x64 Native Tools environment with PowerShell 7 run
 
 ```powershell
 $env:BLOOD_CPU = 'x86-64'
-blood --version
 blood pkg fetch
 blood check --frozen
-blood test --frozen
 blood lint
+blood test --frozen
+blood build control.main --frozen -o wb-control.exe
+blood build launcher.main --frozen -o wb-launcher.exe
+blood build bar.main --frozen -o wb-bar.exe
 blood build find.main --frozen -o wb-find.exe
 blood build winprobe.main --frozen -o winprobe.exe
-blood build gallery.main --frozen -o gallery.exe
-.\wb-find.exe packages srch
 .\winprobe.exe
-.\gallery.exe
+.\tools\test-index.ps1
 ```
 
-The directory query should print `search`. See [probe exit codes and interactive checks](docs/research/windows-integration.md). On Linux use the matching [Linux archive](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang 19 and the same check/test steps. Build with `blood build find.main --frozen -o wb-find` and run `./wb-find packages srch`.
-
-There is no global shortcut or persistent configuration. Close the gallery to discard its settings. No tool registers startup, hides the taskbar or replaces Explorer. Delete the built executables to remove them.
-
-[Status](PROGRESS.md) · [Architecture](docs/architecture.md) · [Limitations](docs/research/technical-limitations.md) · [Performance protocol](docs/performance.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md)
-
-WinBlood is [MIT licensed](LICENSE). Thanks to the Blood project, WinRust and the [other engineering references](docs/research/reference-projects.md). See [dependency notices](THIRD_PARTY_NOTICES.md).
+Development examples and the native ABI probe are excluded from the consumer archive. See [verification status](PROGRESS.md), [roadmap](docs/roadmap.md), [license](LICENSE) and [dependency notices](THIRD_PARTY_NOTICES.md).

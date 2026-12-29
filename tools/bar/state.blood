@@ -15,6 +15,7 @@ pub enum Msg {
     ToggleFlyout(Flyout)
     CloseFlyout
     ToggleIsland
+    NextPage
     QueryChanged(str)
     ClearQuery
     LaunchApp(str, str)
@@ -28,6 +29,7 @@ pub enum Msg {
 
 pub struct State {
     pub cfg: theme.Config
+    pub offset: u64 = 0
     pub hwnd: u64 = 0
     pub bar_reserved: bool = false
     pub clock: str = "00:00"
@@ -84,9 +86,7 @@ pub fn filter_taskbar_windows(all: Vec<win32_shell.WindowInfo>) -> Vec<win32_she
             continue
         }
         out.push(win32_shell.WindowInfo { hwnd: w.hwnd, title: t })
-        if out.len() >= 5 {
-            break
-        }
+
     }
     move out
 }
@@ -110,7 +110,7 @@ pub fn State.with_parts(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> 
 
 pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env, win32_shell.ShellApi } {
     let cfg = theme.load_config()
-    let cat = app_catalog.AppCatalog.build()
+    let cat = app_catalog.AppCatalog.with_builtins()
     State.with_parts(cfg, move cat)
 }
 
@@ -121,7 +121,7 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
             let all = win32_shell.list_visible_windows()
             if s.hwnd == 0 {
                 for w in all {
-                    if w.title == BAR_TITLE {
+                    if w.title == BAR_TITLE && win32_shell.owned(w.hwnd) {
                         s.hwnd = w.hwnd
                         break
                     }
@@ -129,10 +129,11 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
             }
             if s.hwnd != 0 && !s.bar_reserved {
                 let h = clamped_bar_height(s.cfg)
-                let _ = win32_shell.reserve_bar(s.hwnd, edge_to_abe(s.cfg.bar_edge), h)
-                s.bar_reserved = true
+                let rc = win32_shell.reserve_bar(s.hwnd, edge_to_abe(s.cfg.bar_edge), h)
+                s.bar_reserved = rc.right > rc.left && rc.bottom > rc.top
             }
             s.windows = filter_taskbar_windows(all)
+            if s.offset >= s.windows.len() { s.offset = 0 }
             false
         }
         .ToggleFlyout(target) => {
@@ -148,6 +149,11 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
         }
         .CloseFlyout => {
             s.flyout = .None
+            false
+        }
+        .NextPage => {
+            s.offset += 3
+            if s.offset >= s.windows.len() { s.offset = 0 }
             false
         }
         .ToggleIsland => {
@@ -188,8 +194,8 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
             false
         }
         .LaunchControlCenter => {
-            let ok = win32_shell.launch("gallery.exe", "")
-            s.status_msg = if ok { "Control Center" } else { "gallery.exe not found" }
+            let ok = win32_shell.launch("wb-control.exe", "")
+            s.status_msg = if ok { "Control Center" } else { "wb-control.exe not found" }
             s.flyout = .None
             false
         }

@@ -7,10 +7,10 @@ Package {
             "ShellExecuteW",
             "GetSystemMetrics",
             "GetLocalTime",
-            "GetTopWindow",
+            "GetTopWindow", "GetWindowThreadProcessId", "GetCurrentProcessId", "SetWindowPos",
             "GetWindow",
             "GetWindowTextW",
-            "IsWindowVisible",
+            "IsWindowVisible", "IsIconic", "GetModuleFileNameW", "GetDiskFreeSpaceExW", "GlobalMemoryStatusEx",
             "SetForegroundWindow",
             "ShowWindow"
         ]
