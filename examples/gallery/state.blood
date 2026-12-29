@@ -117,10 +117,6 @@ pub struct State {
     pub catalog: app_catalog.AppCatalog = app_catalog.AppCatalog.with_builtins()
 }
 
-fn State.new() -> State {
-    State {}
-}
-
 pub fn State.from_host(cfg: theme.Config, move cat: app_catalog.AppCatalog) -> State {
     State {
         light: cfg.light_override || cfg.style == .Win11Light

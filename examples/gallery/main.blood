@@ -71,7 +71,7 @@ pub fn main() -> u8 {
 
 test "changing appearance preserves density until reset" {
     provide { win32_shell.ShellApi } {
-        let state = State.new()
+        let state = State {}
         change(mut state, .Density)
         change(mut state, .Theme)
         assert state.compact && state.light
@@ -102,7 +102,7 @@ test "search catalog integration returns ranked local matches" {
 
 test "setup presets and bar dock state transitions" {
     provide { win32_shell.ShellApi } {
-        let state = State.new()
+        let state = State {}
         change(mut state, .SetPreset(.AppsOnly))
         assert state.setup_preset == .AppsOnly
         change(mut state, .ToggleDryRun)
@@ -117,7 +117,7 @@ test "setup presets and bar dock state transitions" {
 
 test "onboarding steps and desktop sandbox flyouts toggle cleanly" {
     provide { win32_shell.ShellApi } {
-        let state = State.new()
+        let state = State {}
         assert state.onboard_step == 0
         change(mut state, .OnboardNext)
         change(mut state, .OnboardNext)
