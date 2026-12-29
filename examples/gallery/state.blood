@@ -1,0 +1,176 @@
+namespace gallery
+
+@derive(Copy, Clone, Eq)
+pub enum Page {
+    Overview
+    Launcher
+    Setup
+    Appearance
+    BarDock
+    About
+}
+
+@derive(Copy, Clone, Eq)
+pub enum SetupPreset {
+    AppsOnly
+    Balanced
+    Ltsc
+}
+
+@derive(Copy, Clone, Eq)
+pub enum SetupViewMode {
+    Desktop
+    List
+}
+
+@derive(Copy, Clone, Eq)
+pub enum BarEdge {
+    Top
+    Bottom
+    Left
+    Right
+    Dock
+}
+
+@derive(Copy, Clone, Eq)
+pub enum AutoHideMode {
+    Off
+    Always
+    Smart
+}
+
+@derive(Clone, Eq)
+pub enum Msg {
+    Theme
+    Density
+    Reset
+    Nav(Page)
+    SetStyle(StyleKind)
+    SetCorners(CornerMode)
+    QueryChanged(str)
+    ClearQuery
+    SelectHit(u64)
+    SetPreset(SetupPreset)
+    SetSetupView(SetupViewMode)
+    ToggleDryRun
+    SetBarEdge(BarEdge)
+    SetAutoHide(AutoHideMode)
+    ToggleIsland
+    ToggleTray
+}
+
+pub struct State {
+    pub light: bool = false
+    pub compact: bool = false
+    pub page: Page = .Overview
+    pub style_kind: StyleKind = .Win11Dark
+    pub corner_mode: CornerMode = .Auto
+    pub query: str = ""
+    pub selected_hit: u64 = 0
+    pub setup_preset: SetupPreset = .Balanced
+    pub setup_view: SetupViewMode = .Desktop
+    pub dry_run_applied: bool = false
+    pub bar_edge: BarEdge = .Bottom
+    pub auto_hide: AutoHideMode = .Smart
+    pub show_island: bool = true
+    pub show_tray: bool = true
+    pub catalog: AppCatalog = AppCatalog.build()
+}
+
+pub fn State.new() -> State {
+    State {}
+}
+
+pub fn page_title(page: Page) -> str {
+    match page {
+        .Overview => "Overview"
+        .Launcher => "Launcher"
+        .Setup => "Setup & Presets"
+        .Appearance => "Appearance"
+        .BarDock => "Bar & Dock"
+        .About => "About & Probes"
+    }
+}
+
+pub fn preset_title(preset: SetupPreset) -> str {
+    match preset {
+        .AppsOnly => "Apps Only"
+        .Balanced => "Balanced"
+        .Ltsc => "LTSC Minimal"
+    }
+}
+
+pub fn preset_summary(preset: SetupPreset) -> str {
+    match preset {
+        .AppsOnly => "Standalone wb-find, winprobe and Control Center. Zero shell or bar hooks."
+        .Balanced => "Apps + Explorer-coexistent top/dock bar overlay and local launcher. Fully reversible."
+        .Ltsc => "Minimal low-overhead bar and local search for lean Windows 10/11 desktops."
+    }
+}
+
+pub fn bar_edge_label(edge: BarEdge) -> str {
+    match edge {
+        .Top => "Top"
+        .Bottom => "Bottom"
+        .Left => "Left"
+        .Right => "Right"
+        .Dock => "Dock"
+    }
+}
+
+pub fn auto_hide_label(mode: AutoHideMode) -> str {
+    match mode {
+        .Off => "Off"
+        .Always => "Always"
+        .Smart => "Smart"
+    }
+}
+
+pub fn is_appearance_default(s: State) -> bool {
+    !s.light && !s.compact && s.style_kind == .Win11Dark && s.corner_mode == .Auto
+}
+
+pub fn change(mut s: State, move msg: Msg) {
+    match msg {
+        .Theme => {
+            s.light = !s.light
+            if s.light && s.style_kind == .Win11Dark {
+                s.style_kind = .Win11Light
+            } else if !s.light && s.style_kind == .Win11Light {
+                s.style_kind = .Win11Dark
+            }
+        }
+        .Density => s.compact = !s.compact
+        .Reset => {
+            s.light = false
+            s.compact = false
+            s.style_kind = .Win11Dark
+            s.corner_mode = .Auto
+        }
+        .Nav(page) => s.page = page
+        .SetStyle(kind) => {
+            s.style_kind = kind
+            s.light = kind == .Win11Light
+        }
+        .SetCorners(mode) => s.corner_mode = mode
+        .QueryChanged(text) => {
+            s.query = move text
+            s.selected_hit = 0
+        }
+        .ClearQuery => {
+            s.query = ""
+            s.selected_hit = 0
+        }
+        .SelectHit(idx) => s.selected_hit = idx
+        .SetPreset(preset) => {
+            s.setup_preset = preset
+            s.dry_run_applied = false
+        }
+        .SetSetupView(mode) => s.setup_view = mode
+        .ToggleDryRun => s.dry_run_applied = !s.dry_run_applied
+        .SetBarEdge(edge) => s.bar_edge = edge
+        .SetAutoHide(mode) => s.auto_hide = mode
+        .ToggleIsland => s.show_island = !s.show_island
+        .ToggleTray => s.show_tray = !s.show_tray
+    }
+}

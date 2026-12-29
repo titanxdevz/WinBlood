@@ -1,0 +1,185 @@
+namespace gallery
+
+@derive(Copy, Clone, Eq)
+pub enum StyleKind {
+    Win11Dark
+    Win11Light
+    Oxid
+    Terminal
+    Ruby
+    Lagoon
+}
+
+@derive(Copy, Clone, Eq)
+pub enum CornerMode {
+    Auto
+    Rounded
+    Sharp
+}
+
+@derive(Copy)
+pub struct Palette {
+    is_light: bool
+    bg: u32
+    surface: u32
+    card: u32
+    line: u32
+    hover: u32
+    active: u32
+    accent: u32
+    text: u32
+    dim: u32
+    good: u32
+    warn: u32
+    bad: u32
+    radius: f32
+    corners: ui.CornerShape
+}
+
+pub fn rgba(hex: u32, alpha: f32) -> ui.Color {
+    ui.Color.from_rgb(hex, alpha)
+}
+
+pub fn ui_theme(p: Palette) -> ui.tokens.Theme {
+    if p.is_light { .Light } else { .Dark }
+}
+
+pub fn style_label(kind: StyleKind) -> str {
+    match kind {
+        .Win11Dark => "Win11 Dark"
+        .Win11Light => "Win11 Light"
+        .Oxid => "Oxid"
+        .Terminal => "Terminal"
+        .Ruby => "Ruby"
+        .Lagoon => "Lagoon"
+    }
+}
+
+pub fn corner_label(mode: CornerMode) -> str {
+    match mode {
+        .Auto => "Style"
+        .Rounded => "Rounded"
+        .Sharp => "Sharp"
+    }
+}
+
+pub fn palette_for(kind: StyleKind, light_override: bool, corner_override: CornerMode) -> Palette {
+    let effective = if light_override && kind == .Win11Dark { StyleKind.Win11Light } else { kind }
+    let base = match effective {
+        .Win11Dark => Palette {
+            is_light: false
+            bg: 0x101113u32
+            surface: 0x16181Cu32
+            card: 0x1D2026u32
+            line: 0x2C313Au32
+            hover: 0x252932u32
+            active: 0x2F3541u32
+            accent: 0xF05263u32
+            text: 0xF2F3F5u32
+            dim: 0x9BA1ACu32
+            good: 0x30D158u32
+            warn: 0xFFD60Au32
+            bad: 0xFF453Au32
+            radius: 10.0
+            corners: .Rounded
+        }
+        .Win11Light => Palette {
+            is_light: true
+            bg: 0xF6F7F9u32
+            surface: 0xECEFF3u32
+            card: 0xFFFFFFu32
+            line: 0xD7DCE4u32
+            hover: 0xE3E8EFu32
+            active: 0xD5DCE6u32
+            accent: 0xAC2338u32
+            text: 0x17181Bu32
+            dim: 0x5C6370u32
+            good: 0x1E8E3Eu32
+            warn: 0xB06000u32
+            bad: 0xC5221Fu32
+            radius: 10.0
+            corners: .Rounded
+        }
+        .Oxid => Palette {
+            is_light: light_override
+            bg: if light_override { 0xEFF2F7u32 } else { 0x12151Cu32 }
+            surface: if light_override { 0xE4E9F2u32 } else { 0x181C26u32 }
+            card: if light_override { 0xFFFFFFu32 } else { 0x202634u32 }
+            line: if light_override { 0xCFD7E4u32 } else { 0x30384Au32 }
+            hover: if light_override { 0xDCE3EEu32 } else { 0x283042u32 }
+            active: if light_override { 0xCED8E8u32 } else { 0x323C52u32 }
+            accent: if light_override { 0x0A84FFu32 } else { 0x4DA3FFu32 }
+            text: if light_override { 0x14171Fu32 } else { 0xF3F6FCu32 }
+            dim: if light_override { 0x5B6475u32 } else { 0x99A4B8u32 }
+            good: 0x30D158u32
+            warn: 0xFFD60Au32
+            bad: 0xFF453Au32
+            radius: 14.0
+            corners: .Squircle
+        }
+        .Terminal => Palette {
+            is_light: false
+            bg: 0x0B0E0Cu32
+            surface: 0x101512u32
+            card: 0x151C18u32
+            line: 0x24342Au32
+            hover: 0x1C2620u32
+            active: 0x233229u32
+            accent: 0x39E58Cu32
+            text: 0xE4F5EAu32
+            dim: 0x84A28Fu32
+            good: 0x39E58Cu32
+            warn: 0xF2C94Cu32
+            bad: 0xEB5757u32
+            radius: 0.0
+            corners: .Sharp
+        }
+        .Ruby => Palette {
+            is_light: light_override
+            bg: if light_override { 0xFAF2F4u32 } else { 0x170E12u32 }
+            surface: if light_override { 0xF3E4E8u32 } else { 0x201319u32 }
+            card: if light_override { 0xFFFFFFu32 } else { 0x2A1820u32 }
+            line: if light_override { 0xE5CCD2u32 } else { 0x462834u32 }
+            hover: if light_override { 0xEED8DEu32 } else { 0x351F29u32 }
+            active: if light_override { 0xE5C7CFu32 } else { 0x422633u32 }
+            accent: if light_override { 0xB81D3Cu32 } else { 0xF45B78u32 }
+            text: if light_override { 0x231318u32 } else { 0xFCEEF2u32 }
+            dim: if light_override { 0x76535Du32 } else { 0xBA98A3u32 }
+            good: 0x30D158u32
+            warn: 0xFFD60Au32
+            bad: 0xFF453Au32
+            radius: 10.0
+            corners: .Rounded
+        }
+        .Lagoon => Palette {
+            is_light: light_override
+            bg: if light_override { 0xEEF6F8u32 } else { 0x0C161Au32 }
+            surface: if light_override { 0xE1EFF3u32 } else { 0x112026u32 }
+            card: if light_override { 0xFFFFFFu32 } else { 0x172A32u32 }
+            line: if light_override { 0xC6DEE5u32 } else { 0x26424Du32 }
+            hover: if light_override { 0xD5E7EDu32 } else { 0x1E3640u32 }
+            active: if light_override { 0xC4DDE5u32 } else { 0x264450u32 }
+            accent: if light_override { 0x0C8599u32 } else { 0x3BC9DBu32 }
+            text: if light_override { 0x102026u32 } else { 0xEAF7FAu32 }
+            dim: if light_override { 0x4D6C75u32 } else { 0x8EB0BAu32 }
+            good: 0x30D158u32
+            warn: 0xFFD60Au32
+            bad: 0xFF453Au32
+            radius: 12.0
+            corners: .Rounded
+        }
+    }
+    match corner_override {
+        .Auto => base
+        .Rounded => {
+            base.radius = 10.0
+            base.corners = .Rounded
+            base
+        }
+        .Sharp => {
+            base.radius = 0.0
+            base.corners = .Sharp
+            base
+        }
+    }
+}

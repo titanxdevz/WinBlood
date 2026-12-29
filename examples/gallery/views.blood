@@ -1,0 +1,499 @@
+namespace gallery
+
+priv fn text_style(mut v: ui.View<Msg>, color: u32, size: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        font: ui.Font.sized(size, ui.FACE_SEMIBOLD)
+        color: .Some(rgba(color, 1.0))
+    })
+}
+
+priv fn muted_style(mut v: ui.View<Msg>, color: u32) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(rgba(color, 1.0)) })
+}
+
+priv fn surface_box_style(mut v: ui.View<Msg>, bg: u32, border: u32, radius: f32, corners: ui.CornerShape, pad: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(rgba(bg, 1.0))
+        border: .Some(rgba(border, 1.0))
+        border_w: 1.0
+        radius: radius
+        corners: corners
+        pad: ui.Insets.all(pad)
+    })
+}
+
+priv fn nav_row_style(mut v: ui.View<Msg>, p: Palette, active: bool) -> ui.StyleId {
+    let bg = if active { p.active } else { p.surface }
+    let fg = if active { p.text } else { p.dim }
+    v.style(ui.Style {
+        bg: .Some(rgba(bg, 1.0))
+        hover_bg: .Some(rgba(p.hover, 1.0))
+        pressed_bg: .Some(rgba(p.active, 1.0))
+        color: .Some(rgba(fg, 1.0))
+        radius: p.radius
+        corners: p.corners
+        pad: ui.Insets.all(10.0)
+    })
+}
+
+priv fn tier_tone(tier: str) -> ui.kit.BadgeTone {
+    if tier == "Exact" { return .Ok }
+    if tier == "Prefix" { return .Accent }
+    if tier == "Match" { return .Link }
+    .Warn
+}
+
+pub fn draw_bar_preview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key_prefix: str) {
+    let bar_style = v.style(ui.Style {
+        bg: .Some(rgba(p.surface, 1.0))
+        border: .Some(rgba(p.line, 1.0))
+        border_w: 1.0
+        radius: if s.bar_edge == .Dock { 14.0 } else { p.radius }
+        corners: p.corners
+        pad: ui.Insets.all(10.0)
+    })
+    let title_st = text_style(mut v, p.text, 13.0)
+    let dim_st = muted_style(mut v, p.dim)
+    let accent_st = text_style(mut v, p.accent, 13.0)
+
+    v.row("${key_prefix}_bar", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, justify: .SpaceBetween, style: bar_style }) { mut v =>
+        v.row("${key_prefix}_left", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "${key_prefix}_start", "WinBlood", ui.kit.ButtonStyle {
+                kind: .Primary
+                size: .Sm
+                radius: p.radius
+            }, theme, .Nav(.Overview))
+            ui.kit.button(mut v, "${key_prefix}_search_btn", "Launcher", ui.kit.ButtonStyle {
+                kind: .Secondary
+                size: .Sm
+                radius: p.radius
+            }, theme, .Nav(.Launcher))
+            v.text("${key_prefix}_active_pg", page_title(s.page), title_st)
+        }
+
+        if s.show_island {
+            let island_st = surface_box_style(mut v, p.card, p.line, 14.0, p.corners, 6.0)
+            v.row("${key_prefix}_island", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center, style: island_st }) { mut v =>
+                v.text("${key_prefix}_island_dot", "●", accent_st)
+                v.text("${key_prefix}_island_txt", "${style_label(s.style_kind)} · ${bar_edge_label(s.bar_edge)}", dim_st)
+            }
+        }
+
+        if s.show_tray {
+            v.row("${key_prefix}_tray", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                ui.kit.badge(mut v, "${key_prefix}_local", "Local", .Ok, theme)
+                ui.kit.badge(mut v, "${key_prefix}_hide", auto_hide_label(s.auto_hide), .Neutral, theme)
+            }
+        }
+    }
+}
+
+pub fn draw_sidebar(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let side_style = v.style(ui.Style {
+        bg: .Some(rgba(p.surface, 1.0))
+        border: .Some(rgba(p.line, 1.0))
+        border_w: 1.0
+        radius: p.radius
+        corners: p.corners
+        pad: ui.Insets.all(14.0)
+    })
+    let brand_st = text_style(mut v, p.accent, 18.0)
+    let sub_st = muted_style(mut v, p.dim)
+    let gap = if s.compact { 6.0f32 } else { 10.0f32 }
+
+    v.col("sidebar", ui.Box { w: .Fixed { pt: 232.0 }, h: .Fill, gap: gap, style: side_style }) { mut v =>
+        v.row("brand_row", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("brand_name", "WinBlood", brand_st)
+            ui.kit.badge(mut v, "phase_badge", "0.0.25", .Accent, theme)
+        }
+        v.text("brand_sub", "Control Center & Setup", sub_st)
+        ui.kit.divider_h(mut v, "side_div1", theme)
+
+        v.field("sidebar_search", "Search settings & tools...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
+            .QueryChanged(move text)
+        })
+
+        let searching = !s.query.trim().is_empty()
+        if searching {
+            let hits = s.catalog.query(s.query, 5)
+            v.text("quick_hits_lbl", "Matches (${hits.len()})", sub_st)
+            if hits.is_empty() {
+                v.text("quick_none", "No local matches", sub_st)
+            } else {
+                for i in 0..hits.len() {
+                    let hit = hits[i]
+                    let row_st = nav_row_style(mut v, p, false)
+                    v.row("qhit_${i}", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
+                        v.text("qhit_t_${i}", hit.title, text_style(mut v, p.text, 13.0))
+                        ui.kit.badge(mut v, "qhit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), theme)
+                    }
+                    v.on_click(.Nav(hit.target_page))
+                }
+            }
+            ui.kit.divider_h(mut v, "side_div_hits", theme)
+        }
+
+        draw_nav_item(s, p, mut v, "nav_overview", .Overview, "Overview")
+        draw_nav_item(s, p, mut v, "nav_launcher", .Launcher, "Launcher")
+        draw_nav_item(s, p, mut v, "nav_setup", .Setup, "Setup & Presets")
+        draw_nav_item(s, p, mut v, "nav_appearance", .Appearance, "Appearance")
+        draw_nav_item(s, p, mut v, "nav_bardock", .BarDock, "Bar & Dock")
+        draw_nav_item(s, p, mut v, "nav_about", .About, "About & Probes")
+
+        v.spacer("side_spacer", .Fill, .Fill)
+        ui.kit.divider_h(mut v, "side_div2", theme)
+        v.row("user_pill", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("user_txt", "Standard User", sub_st)
+            ui.kit.badge(mut v, "user_safe", "No Shell Hook", .Ok, theme)
+        }
+    }
+}
+
+priv fn draw_nav_item(s: State, p: Palette, mut v: ui.View<Msg>, key: str, page: Page, label: str) {
+    let active = s.page == page
+    let st = nav_row_style(mut v, p, active)
+    let txt_st = text_style(mut v, if active { p.text } else { p.dim }, 14.0)
+    v.row(key, ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween, style: st }) { mut v =>
+        v.text("${key}_lbl", label, txt_st)
+        if active {
+            v.text("${key}_ind", "›", text_style(mut v, p.accent, 14.0))
+        }
+    }
+    v.on_click(.Nav(page))
+}
+
+pub fn draw_overview(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let gap = if s.compact { 10.0f32 } else { 16.0f32 }
+    let title_st = text_style(mut v, p.text, 22.0)
+    let body_st = muted_style(mut v, p.dim)
+
+    v.text("ov_title", "System Overview", title_st)
+    v.text("ov_sub", "WinRust-inspired Blood desktop control center · pure Blood 0.0.25", body_st)
+
+    v.row("ov_row1", ui.Box { w: .Fill, h: .Hug, gap: gap }) { mut v =>
+        ui.kit.card_titled(mut v, "ov_probe_card", "Win32 & Search Probes", "Local runtime & verification", .Default, theme) { mut v =>
+            v.text("ov_p1", "• Search: ${s.catalog.count()} local entries (packages/search)", body_st)
+            v.text("ov_p2", "• Graphics: D3D12 + DirectComposition + DirectWrite", body_st)
+            v.text("ov_p3", "• Windowing: Per-monitor DPI v2 · Explorer-coexistent", body_st)
+            v.row("ov_p_badges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                ui.kit.badge(mut v, "ov_b1", "Pure Blood", .Ok, theme)
+                ui.kit.badge(mut v, "ov_b2", "Offline Search", .Accent, theme)
+            }
+        }
+
+        ui.kit.card_titled(mut v, "ov_theme_card", "Active Shell Profile", "Current style & bar configuration", .Default, theme) { mut v =>
+            v.text("ov_t1", "• Style: ${style_label(s.style_kind)} (${corner_label(s.corner_mode)})", body_st)
+            v.text("ov_t2", "• Bar: ${bar_edge_label(s.bar_edge)} · Auto-hide: ${auto_hide_label(s.auto_hide)}", body_st)
+            v.text("ov_t3", "• Setup preset: ${preset_title(s.setup_preset)}", body_st)
+            v.row("ov_t_btns", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                ui.kit.button(mut v, "ov_go_app", "Customize Style", ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, theme, .Nav(.Appearance))
+                ui.kit.button(mut v, "ov_go_setup", "Setup Presets", ui.kit.ButtonStyle { kind: .Secondary, size: .Sm }, theme, .Nav(.Setup))
+            }
+        }
+    }
+
+    ui.kit.card_titled(mut v, "ov_quick_card", "Quick Actions", "Jump to WinBlood modules", .Elevated, theme) { mut v =>
+        v.row("ov_q_row", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            ui.kit.button(mut v, "ov_q_launch", "Open Launcher", ui.kit.ButtonStyle { kind: .Primary, size: .Md }, theme, .Nav(.Launcher))
+            ui.kit.button(mut v, "ov_q_bar", "Configure Bar & Dock", ui.kit.ButtonStyle { kind: .Secondary, size: .Md }, theme, .Nav(.BarDock))
+            ui.kit.button(mut v, "ov_q_theme", "Toggle Light/Dark", ui.kit.ButtonStyle { kind: .Ghost, size: .Md }, theme, .Theme)
+        }
+    }
+}
+
+pub fn draw_launcher(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let gap = if s.compact { 8.0f32 } else { 14.0f32 }
+    let title_st = text_style(mut v, p.text, 22.0)
+    let dim_st = muted_style(mut v, p.dim)
+    let item_st = text_style(mut v, p.text, 14.0)
+
+    v.text("ln_title", "Local Launcher", title_st)
+    v.text("ln_sub", "Exact, prefix, substring, transposed and subsequence matching via packages/search", dim_st)
+
+    v.row("ln_input_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        v.field("ln_field", "Type to search tools, settings, or pages (e.g. 'find', 'dpr', 'bar')...", s.query, ui.FieldSpec {}, |move text: str| -> Msg {
+            .QueryChanged(move text)
+        })
+        ui.kit.button(mut v, "ln_clear", "Clear", ui.kit.ButtonStyle {
+            kind: .Secondary
+            size: .Md
+            disabled: s.query.is_empty()
+        }, theme, .ClearQuery)
+    }
+
+    let effective_query = if s.query.trim().is_empty() { "a" } else { s.query }
+    let hits = s.catalog.query(effective_query, 10)
+
+    ui.kit.card_titled(
+        mut v,
+        "ln_results_card",
+        if s.query.trim().is_empty() { "Suggested Entries" } else { "Search Results (${hits.len()})" },
+        "Zero account · No saved query history",
+        .Default,
+        theme
+    ) { mut v =>
+        if hits.is_empty() {
+            v.text("ln_empty", "No matching entries in local catalog.", dim_st)
+        } else {
+            for i in 0..hits.len() {
+                let hit = hits[i]
+                let selected = i == s.selected_hit
+                let row_st = nav_row_style(mut v, p, selected)
+                v.row("ln_hit_${i}", ui.Box { w: .Fill, h: .Hug, gap: gap, align: .Center, justify: .SpaceBetween, style: row_st }) { mut v =>
+                    v.col("ln_hit_l_${i}", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+                        v.text("ln_hit_t_${i}", hit.title, item_st)
+                        v.text("ln_hit_h_${i}", "${hit.category} · ${hit.hint}", dim_st)
+                    }
+                    v.row("ln_hit_r_${i}", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                        ui.kit.badge(mut v, "ln_hit_b_${i}", hit.tier_label, tier_tone(hit.tier_label), theme)
+                        ui.kit.button(mut v, "ln_hit_go_${i}", "Open", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, theme, .Nav(hit.target_page))
+                    }
+                }
+                v.on_click(.SelectHit(i))
+            }
+        }
+    }
+}
+
+pub fn draw_setup(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let gap = if s.compact { 8.0f32 } else { 14.0f32 }
+    let title_st = text_style(mut v, p.text, 22.0)
+    let dim_st = muted_style(mut v, p.dim)
+    let item_st = text_style(mut v, p.text, 14.0)
+
+    v.text("su_title", "Setup & Onboarding Presets", title_st)
+    v.text("su_sub", "Per-user, reversible installation model inspired by WinRust plugin-launcher", dim_st)
+
+    v.row("su_preset_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        ui.kit.button(mut v, "su_p_apps", "AppsOnly", ui.kit.ButtonStyle {
+            kind: if s.setup_preset == .AppsOnly { .Primary } else { .Secondary }
+            size: .Md
+        }, theme, .SetPreset(.AppsOnly))
+        ui.kit.button(mut v, "su_p_bal", "Balanced", ui.kit.ButtonStyle {
+            kind: if s.setup_preset == .Balanced { .Primary } else { .Secondary }
+            size: .Md
+        }, theme, .SetPreset(.Balanced))
+        ui.kit.button(mut v, "su_p_ltsc", "Ltsc", ui.kit.ButtonStyle {
+            kind: if s.setup_preset == .Ltsc { .Primary } else { .Secondary }
+            size: .Md
+        }, theme, .SetPreset(.Ltsc))
+    }
+
+    let view_idx: u64 = if s.setup_view == .Desktop { 0 } else { 1 }
+    ui.kit.tabs(mut v, "su_view_tabs", ["Desktop Preview", "Component List"], view_idx, .Pill, theme, |idx: u64| -> Msg {
+        if idx == 0 { .SetSetupView(.Desktop) } else { .SetSetupView(.List) }
+    })
+
+    if s.setup_view == .Desktop {
+        let desk_st = surface_box_style(mut v, p.surface, p.line, p.radius, p.corners, 14.0)
+        v.col("su_desktop_box", ui.Box { w: .Fill, h: .Hug, gap: gap, style: desk_st }) { mut v =>
+            v.text("su_desk_hdr", "Desktop Layout Preview · ${preset_title(s.setup_preset)}", item_st)
+            v.text("su_desk_desc", preset_summary(s.setup_preset), dim_st)
+            v.row("su_mini_windows", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+                draw_mini_win(p, theme, mut v, "mw_find", "wb-find", "Local Search", .Ok, "Per-User")
+                draw_mini_win(p, theme, mut v, "mw_probe", "winprobe", "Win32 Probes", .Ok, "Per-User")
+                if s.setup_preset != .AppsOnly {
+                    draw_mini_win(p, theme, mut v, "mw_bar", "BloodBar", "Overlay Shell", .Accent, "Reversible")
+                }
+            }
+            draw_bar_preview(s, p, theme, mut v, "su_desk")
+        }
+    } else {
+        ui.kit.card_titled(mut v, "su_list_card", "Components in ${preset_title(s.setup_preset)}", preset_summary(s.setup_preset), .Default, theme) { mut v =>
+            draw_setup_list_row(theme, mut v, "sl_find", "wb-find.exe", "Local fuzzy directory search", "Per-User", .Ok, dim_st, item_st)
+            draw_setup_list_row(theme, mut v, "sl_probe", "winprobe.exe", "D2D1 / DirectWrite / DWM / DPI probe", "Per-User", .Ok, dim_st, item_st)
+            draw_setup_list_row(theme, mut v, "sl_gal", "gallery.exe", "WinBlood Control Center & Setup UI", "Reversible", .Accent, dim_st, item_st)
+            if s.setup_preset != .AppsOnly {
+                draw_setup_list_row(theme, mut v, "sl_bar", "Overlay Bar", "SHAppBarMessage work-area reservation (no Winlogon replace)", "No Shell Replace", .Link, dim_st, item_st)
+            }
+        }
+    }
+
+    v.row("su_actions", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+        ui.kit.button(mut v, "su_dry_btn", if s.dry_run_applied { "Dry-Run Verified ✓" } else { "Preview Dry-Run Scope" }, ui.kit.ButtonStyle {
+            kind: .Primary
+            size: .Md
+        }, theme, .ToggleDryRun)
+        ui.kit.badge(mut v, "su_safe_b1", "Standard User", .Ok, theme)
+        ui.kit.badge(mut v, "su_safe_b2", "No Startup Hook", .Ok, theme)
+    }
+
+    if s.dry_run_applied {
+        ui.kit.card_toned(mut v, "su_dry_card", .Subtle, theme) { mut v =>
+            v.text("su_dry_txt", "Dry-run: would stage ${preset_title(s.setup_preset)} in %LOCALAPPDATA%\\Programs\\WinBlood without touching Explorer or HKCU\\Run.", dim_st)
+        }
+    }
+}
+
+priv fn draw_mini_win(
+    p: Palette,
+    theme: ui.tokens.Theme,
+    mut v: ui.View<Msg>,
+    key: str,
+    title: str,
+    sub: str,
+    tone: ui.kit.BadgeTone,
+    badge_txt: str
+) {
+    let win_st = surface_box_style(mut v, p.card, p.line, p.radius, p.corners, 12.0)
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 6.0, style: win_st }) { mut v =>
+        v.row("${key}_top", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("${key}_t", title, text_style(mut v, p.text, 14.0))
+            ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
+        }
+        v.text("${key}_s", sub, muted_style(mut v, p.dim))
+    }
+}
+
+priv fn draw_setup_list_row(
+    theme: ui.tokens.Theme,
+    mut v: ui.View<Msg>,
+    key: str,
+    name: str,
+    desc: str,
+    badge_txt: str,
+    tone: ui.kit.BadgeTone,
+    dim_st: ui.StyleId,
+    item_st: ui.StyleId
+) {
+    v.row(key, ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("${key}_l", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text("${key}_n", name, item_st)
+            v.text("${key}_d", desc, dim_st)
+        }
+        ui.kit.badge(mut v, "${key}_b", badge_txt, tone, theme)
+    }
+}
+
+pub fn draw_appearance(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let gap = if s.compact { 8.0f32 } else { 14.0f32 }
+    let title_st = text_style(mut v, p.text, 22.0)
+    let dim_st = muted_style(mut v, p.dim)
+
+    v.text("ap_title", "Appearance & Design Tokens", title_st)
+    v.text("ap_sub", "WinRust-inspired multi-style palette switcher, density and corner geometry", dim_st)
+
+    ui.kit.section_heading(mut v, "ap_styles_hdr", "Theme Presets", theme)
+    v.row("ap_styles_1", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        draw_style_btn(s, theme, mut v, "st_w11d", .Win11Dark)
+        draw_style_btn(s, theme, mut v, "st_w11l", .Win11Light)
+        draw_style_btn(s, theme, mut v, "st_oxid", .Oxid)
+    }
+    v.row("ap_styles_2", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        draw_style_btn(s, theme, mut v, "st_term", .Terminal)
+        draw_style_btn(s, theme, mut v, "st_ruby", .Ruby)
+        draw_style_btn(s, theme, mut v, "st_lag", .Lagoon)
+    }
+
+    ui.kit.divider_h(mut v, "ap_div1", theme)
+    ui.kit.switch(mut v, "light", "Light theme", s.light, .Theme, theme)
+    let check: ui.kit.CheckState = if s.compact { .Checked } else { .Unchecked }
+    ui.kit.checkbox(mut v, "compact", "Compact spacing", check, .Density, theme)
+
+    ui.kit.section_heading(mut v, "ap_corner_hdr", "Corner Geometry", theme)
+    v.row("ap_corners", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        draw_corner_btn(s, theme, mut v, "cn_auto", .Auto)
+        draw_corner_btn(s, theme, mut v, "cn_rnd", .Rounded)
+        draw_corner_btn(s, theme, mut v, "cn_shp", .Sharp)
+    }
+
+    ui.kit.section_heading(mut v, "ap_swatch_hdr", "Resolved Palette Tokens", theme)
+    v.row("ap_swatches", ui.Box { w: .Fill, h: .Hug, gap: gap }) { mut v =>
+        draw_swatch(mut v, p, "sw_bg", "BG", p.bg)
+        draw_swatch(mut v, p, "sw_surf", "Surface", p.surface)
+        draw_swatch(mut v, p, "sw_card", "Card", p.card)
+        draw_swatch(mut v, p, "sw_acc", "Accent", p.accent)
+        draw_swatch(mut v, p, "sw_good", "Good", p.good)
+        draw_swatch(mut v, p, "sw_warn", "Warn", p.warn)
+    }
+
+    ui.kit.button(mut v, "reset", "Restore defaults", ui.kit.ButtonStyle {
+        disabled: is_appearance_default(s)
+    }, theme, .Reset)
+}
+
+priv fn draw_style_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, kind: StyleKind) {
+    ui.kit.button(mut v, key, style_label(kind), ui.kit.ButtonStyle {
+        kind: if s.style_kind == kind { .Primary } else { .Secondary }
+        size: .Md
+        fill: true
+    }, theme, .SetStyle(kind))
+}
+
+priv fn draw_corner_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: CornerMode) {
+    ui.kit.button(mut v, key, corner_label(mode), ui.kit.ButtonStyle {
+        kind: if s.corner_mode == mode { .Primary } else { .Secondary }
+        size: .Sm
+    }, theme, .SetCorners(mode))
+}
+
+priv fn draw_swatch(mut v: ui.View<Msg>, p: Palette, key: str, label: str, hex: u32) {
+    let box_st = surface_box_style(mut v, hex, p.line, p.radius, p.corners, 8.0)
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        v.rect("${key}_r", ui.Box { w: .Fill, h: .Fixed { pt: 24.0 }, style: box_st })
+        v.text("${key}_l", label, muted_style(mut v, p.dim))
+    }
+}
+
+pub fn draw_bar_dock(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let title_st = text_style(mut v, p.text, 22.0)
+    let dim_st = muted_style(mut v, p.dim)
+
+    v.text("bd_title", "Bar & Dock Configuration", title_st)
+    v.text("bd_sub", "Explorer-coexistent desktop bar preview (SHAppBarMessage + Dynamic Island)", dim_st)
+
+    draw_bar_preview(s, p, theme, mut v, "bd_live")
+
+    ui.kit.section_heading(mut v, "bd_edge_hdr", "Bar Position", theme)
+    v.row("bd_edges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        draw_edge_btn(s, theme, mut v, "ed_top", .Top)
+        draw_edge_btn(s, theme, mut v, "ed_bot", .Bottom)
+        draw_edge_btn(s, theme, mut v, "ed_left", .Left)
+        draw_edge_btn(s, theme, mut v, "ed_right", .Right)
+        draw_edge_btn(s, theme, mut v, "ed_dock", .Dock)
+    }
+
+    ui.kit.section_heading(mut v, "bd_hide_hdr", "Auto-Hide Behavior", theme)
+    v.row("bd_hides", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        draw_hide_btn(s, theme, mut v, "ah_off", .Off)
+        draw_hide_btn(s, theme, mut v, "ah_all", .Always)
+        draw_hide_btn(s, theme, mut v, "ah_smt", .Smart)
+    }
+
+    ui.kit.divider_h(mut v, "bd_div", theme)
+    ui.kit.switch(mut v, "bd_island_sw", "Show Dynamic Island status pill", s.show_island, .ToggleIsland, theme)
+    ui.kit.switch(mut v, "bd_tray_sw", "Show system tray & status badges", s.show_tray, .ToggleTray, theme)
+}
+
+priv fn draw_edge_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, edge: BarEdge) {
+    ui.kit.button(mut v, key, bar_edge_label(edge), ui.kit.ButtonStyle {
+        kind: if s.bar_edge == edge { .Primary } else { .Secondary }
+        size: .Sm
+    }, theme, .SetBarEdge(edge))
+}
+
+priv fn draw_hide_btn(s: State, theme: ui.tokens.Theme, mut v: ui.View<Msg>, key: str, mode: AutoHideMode) {
+    ui.kit.button(mut v, key, auto_hide_label(mode), ui.kit.ButtonStyle {
+        kind: if s.auto_hide == mode { .Primary } else { .Secondary }
+        size: .Sm
+    }, theme, .SetAutoHide(mode))
+}
+
+pub fn draw_about(s: State, p: Palette, theme: ui.tokens.Theme, mut v: ui.View<Msg>) {
+    let title_st = text_style(mut v, p.text, 22.0)
+    let dim_st = muted_style(mut v, p.dim)
+
+    v.text("ab_title", "About WinBlood", title_st)
+    v.text("ab_sub", "Experimental Windows 10/11 x64 desktop environment written in Blood 0.0.25", dim_st)
+
+    ui.kit.card_titled(mut v, "ab_arch", "Architecture & Safety Guarantees", "Designed for standard user accounts", .Default, theme) { mut v =>
+        v.text("ab_a1", "• Pure Blood UI, search catalog and Win32 probes — no native C shims.", dim_st)
+        v.text("ab_a2", "• Local-only search (packages/search) with ${s.catalog.count()} indexed entries.", dim_st)
+        v.text("ab_a3", "• Does not replace Explorer, hide the taskbar, or register startup.", dim_st)
+        v.row("ab_badges", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            ui.kit.badge(mut v, "ab_b1", "MIT Licensed", .Neutral, theme)
+            ui.kit.badge(mut v, "ab_b2", "Blood 0.0.25", .Accent, theme)
+            ui.kit.badge(mut v, "ab_b3", "Zero Telemetry", .Ok, theme)
+        }
+    }
+}
