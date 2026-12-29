@@ -67,6 +67,7 @@ jobs:
           } | Set-Content out/WinBlood-Checksums.txt -Encoding utf8
           Compress-Archive -Path out/* -DestinationPath WinBlood-win-x64.zip -Force
           Copy-Item WinBlood-win-x64.zip out/WinBlood-win-x64.zip
+          .\tools\build-setup-exe.ps1 -SourceDir out -OutputExe out/WinBlood-Setup-x64.exe
       - name: Upload tested developer tools
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -108,11 +109,15 @@ jobs:
           @"
 ## Installation (Windows x64)
 
-1. Download ``WinBlood-win-x64.zip`` from the assets below and extract it.
-2. Run ``.\install.ps1`` in PowerShell to verify checksums, install to ``%LOCALAPPDATA%\Programs\WinBlood``, and add it to your User ``PATH``.
-3. Open a new terminal and run ``wb-find.exe``, ``winprobe.exe``, or ``gallery.exe``.
+### Option 1: Setup Executable
+1. Download ``WinBlood-Setup-x64.exe`` from the assets below and run it.
+2. It verifies checksums, installs to ``%LOCALAPPDATA%\Programs\WinBlood``, and adds it to your User ``PATH``.
 
-To uninstall later, run ``.\install.ps1 -Uninstall``.
+### Option 2: Portable ZIP
+1. Download ``WinBlood-win-x64.zip`` and extract it.
+2. Run ``.\install.ps1`` in PowerShell (or ``.\install.ps1 -Uninstall`` to remove).
+
+Open a new terminal and run ``wb-find.exe``, ``winprobe.exe``, or ``gallery.exe``.
 
 $changelog
 
@@ -128,6 +133,7 @@ $commits
 "@ | Set-Content release-notes.md -Encoding utf8
 
           $assets = @(
+            'out/WinBlood-Setup-x64.exe',
             'out/WinBlood-win-x64.zip',
             'out/wb-find.exe',
             'out/winprobe.exe',
