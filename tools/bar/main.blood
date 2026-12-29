@@ -209,7 +209,7 @@ fn is_tick_msg(msg: Msg) -> bool {
     }
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi } {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi, std.sys.Fs, std.sys.Env } {
     let reschedule = is_tick_msg(msg)
     let should_quit = apply_change(mut s, move msg)
     if reschedule && !should_quit {
@@ -222,7 +222,7 @@ fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> need
 }
 
 pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env } {
-    provide { ui.WindowHost, win32_shell.ShellApi } {
+    provide { ui.WindowHost, win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
         let state = State.new()
         let p = theme.palette_for_config(state.cfg)
         let ui_th = theme.ui_theme(p)

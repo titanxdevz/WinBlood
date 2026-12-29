@@ -42,13 +42,11 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi } {
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { win32_shell.ShellApi, std.sys.Fs, std.sys.Env } {
     let persist = should_persist_config(msg)
     change(mut s, move msg)
     if persist {
-        provide { std.sys.SystemFs, std.sys.SystemEnv } {
-            let _ = theme.save_config(to_theme_config(s))
-        }
+        let _ = theme.save_config(to_theme_config(s))
     }
     move cmds
 }
@@ -59,7 +57,7 @@ pub fn main() -> u8 {
         let cat = app_catalog.AppCatalog.build()
         State.from_host(cfg, move cat)
     }
-    provide { ui.WindowHost, win32_shell.ShellApi } {
+    provide { ui.WindowHost, win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
         ui.run(
             "WinBlood · Desktop & Onboarding",
             1040.0,

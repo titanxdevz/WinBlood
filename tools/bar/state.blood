@@ -114,7 +114,7 @@ pub fn State.new() -> State needs { std.sys.Fs, std.sys.Env, win32_shell.ShellAp
     State.with_parts(cfg, move cat)
 }
 
-pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi } {
+pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.ShellApi, std.sys.Fs, std.sys.Env } {
     match move msg {
         .Tick => {
             s.clock = win32_shell.local_clock_str()
@@ -177,17 +177,13 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
         .SetTheme(style) => {
             s.cfg.style = style
             s.cfg.light_override = style == .Win11Light
-            let saved = provide { std.sys.SystemFs, std.sys.SystemEnv } {
-                theme.save_config(s.cfg)
-            }
+            let saved = theme.save_config(s.cfg)
             s.status_msg = if saved { "Theme saved" } else { "Theme applied" }
             false
         }
         .ToggleLight => {
             s.cfg.light_override = !s.cfg.light_override
-            let saved = provide { std.sys.SystemFs, std.sys.SystemEnv } {
-                theme.save_config(s.cfg)
-            }
+            let saved = theme.save_config(s.cfg)
             s.status_msg = if saved { "Theme saved" } else { "Theme applied" }
             false
         }
@@ -214,7 +210,7 @@ pub fn apply_change(mut s: State, move msg: Msg) -> bool needs { win32_shell.She
 }
 
 test "bar flyout and island toggles cleanly" {
-    provide { win32_shell.ShellApi } {
+    provide { win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
         let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
         assert s.flyout == .None
         assert !s.island_expanded
@@ -232,7 +228,7 @@ test "bar flyout and island toggles cleanly" {
 }
 
 test "bar start query filters builtin catalog and origin honors BarEdge" {
-    provide { win32_shell.ShellApi } {
+    provide { win32_shell.ShellApi, std.sys.SystemFs, std.sys.SystemEnv } {
         let s = State.with_parts(theme.Config.default(), app_catalog.AppCatalog.with_builtins())
         let _ = apply_change(mut s, .QueryChanged("notepad"))
         assert !s.hits.is_empty()
